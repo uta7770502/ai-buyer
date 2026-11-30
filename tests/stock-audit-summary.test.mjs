@@ -57,3 +57,17 @@ test('preview stock audit exposes factory quantities without counting them as la
  assert.match(block,/row.launchEligible=row.ok&&Number.isSafeInteger\(row.totalInventory\)&&row.totalInventory>=5/);
  assert.match(block,/stockCandidateCount:rows.filter/);
 });
+
+test('missing or invalid quantities cannot establish inventory agreement',()=>{
+  for(const value of [undefined,null,-1,NaN,Infinity,'15',1.5]){
+    const summary=summarizeStockAudit([{ok:true,cjStock:value,effectiveShopifyStock:value,changed:true}]);
+    assert.equal(summary.allVerified,false);
+    assert.equal(summary.inSync,0);
+    assert.equal(summary.changed,0);
+    assert.equal(summary.blocked,1);
+  }
+});
+test('zero is valid but a missing Shopify quantity blocks verification',()=>{
+  assert.equal(summarizeStockAudit([{ok:true,cjStock:0,effectiveShopifyStock:0}]).inSync,1);
+  assert.equal(summarizeStockAudit([{ok:true,cjStock:15}]).allVerified,false);
+});
