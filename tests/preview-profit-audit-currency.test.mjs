@@ -7,7 +7,17 @@ test('read-only CJ cost audit rejects missing or non-USD supplier currency',()=>
  assert.match(route,/d\?\.currency\|\|d\?\.currencyCode\|\|d\?\.priceCurrency/);
 });
 test('read-only CJ freight audit accepts documented USD quotes with omitted currency metadata',()=>{
- assert.ok(route.includes("return !currency||currency==='USD';"));
+ // Exercise the actual quote filter with the same money parser used by the route.
+ const parser = route.match(/function money\(v\)\{[\s\S]*?\n\}/);
+ const selection = route.match(/const prices=options\.filter\([\s\S]*?;\n\s*if\(!fr\.ok\)/);
+ assert.ok(parser && selection, 'freight quote selection is present');
+ const pricesFor = Function('options', parser[0] + '\n' + selection[0].split(/;\n\s*if\(!fr\.ok\)/)[0] + ';return prices');
+ for (const metadata of [{}, {currency:'USD'}, {currencyCode:' usd '}]) {
+   assert.deepEqual(pricesFor([{...metadata, logisticPrice:'2.50'}]), [2.5]);
+ }
+ for (const quote of [{currency:'EUR', logisticPrice:1}, {currency:'USD', currencyCode:'JPY', logisticPrice:1}, {logisticPrice:[1]}]) {
+   assert.deepEqual(pricesFor([quote]), []);
+ }
  assert.match(route,/contributionMarginVerified=false,finalProfitVerified=false/);
 });
 
