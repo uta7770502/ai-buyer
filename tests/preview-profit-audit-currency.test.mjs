@@ -1,11 +1,17 @@
+import {supplierPriceCurrency} from '../lib/cj-supplier-currency.js';
 import {lowestFreightQuote} from '../lib/routes/preview-profit-audit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
 const route=readFileSync(new URL('../lib/routes/preview-profit-audit.js',import.meta.url),'utf8');
 test('read-only CJ cost audit rejects missing or non-USD supplier currency',()=>{
- assert.match(route,/declaredSupplierCurrency!=='USD'/);
- assert.match(route,/d\?\.currency\|\|d\?\.currencyCode\|\|d\?\.priceCurrency/);
+ assert.ok(route.includes("declaredSupplierCurrency!=='USD'"));
+ assert.ok(route.includes('supplierPriceCurrency(d)'));
+ assert.equal(supplierPriceCurrency({variantSellPrice:3}),'USD');
+ assert.equal(supplierPriceCurrency({sellPrice:3}),'');
+ assert.equal(supplierPriceCurrency({variantSellPrice:3,currency:'JPY'}),'JPY');
+ assert.equal(supplierPriceCurrency({variantSellPrice:3,currency:'USD',currencyCode:'EUR'}),'');
+ assert.equal(supplierPriceCurrency({sellPrice:3},{currency:' usd '}),'USD');
 });
 test('read-only CJ freight audit accepts documented USD quotes with omitted currency metadata',()=>{
  for (const metadata of [{}, {currency:'USD'}, {currencyCode:' usd '}]) {
