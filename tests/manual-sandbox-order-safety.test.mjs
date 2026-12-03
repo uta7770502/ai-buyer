@@ -2,9 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import handler from '../lib/routes/shopify-sandbox-order.js';
 function setup(t,override={},stored=null,freightOptions=[{logisticName:'Test',totalPostageFee:2}],stockResponse={result:true,data:[{cjInventoryNum:5,factoryInventoryNum:0,totalInventoryNum:5}]}){
- const env={VERCEL_ENV:'test',AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token',CJ_ACCESS_TOKEN:'cj',CJ_SANDBOX_ORDER_ENABLED:'true',UPSTASH_REDIS_REST_URL:'https://redis.invalid',UPSTASH_REDIS_REST_TOKEN:'redis',CJ_MAX_ITEMS_PER_ORDER:'10',CJ_MAX_ORDER_VALUE:'100',CJ_MAX_FREIGHT_USD:'10',CJ_ORDER_LIMIT_CURRENCY:'USD'};
+ const env={VERCEL_ENV:'test',AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token',CJ_ACCESS_TOKEN:'cj',CJ_SANDBOX_ORDER_ENABLED:'true',UPSTASH_REDIS_REST_URL:'https://redis.invalid',UPSTASH_REDIS_REST_TOKEN:'redis',CJ_MAX_ITEMS_PER_ORDER:'10',CJ_MAX_ORDER_VALUE:'100',CJ_MAX_FREIGHT_USD:'10',CJ_ORDER_LIMIT_CURRENCY:'USD',CJ_ALLOWED_DESTINATION_COUNTRY:'JP'};
  const old={...process.env};Object.assign(process.env,env);t.after(()=>{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)});
- const order={test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1}]},...override};
+ const order={test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'USD'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1}]},...override};
  let state=stored,creates=0,failSave=false,ambiguous=false;const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   const body=opts.body?JSON.parse(opts.body):[];calls.push({url,body});const response=result=>({ok:true,json:async()=>result});
@@ -49,4 +49,15 @@ test('duplicate SKU quantities are aggregated before inventory check',async t=>{
  const line={id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:3};
  const f=setup(t,{lineItems:{pageInfo:{hasNextPage:false},nodes:[line,{...line,id:'gid://shopify/LineItem/2'}]}});
  assert.equal((await f.run()).code,422);assert.equal(f.creates,0);assert.ok(!f.calls.some(c=>c.body[0]==='SET'));
+});
+
+for(const override of [
+ {shippingAddress:{name:'Test',address1:'Test',city:'Test',countryCodeV2:'US'}},
+ {currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'JPY'}}},
+ {currentTotalPriceSet:{shopMoney:{amount:'20'}}}
+])test('destination and amount currency must match before supplier contact '+JSON.stringify(override),async t=>{
+ const fixture=setup(t,override);
+ for(const dryRun of [true,false])assert.equal((await fixture.run(dryRun)).code,422);
+ assert.equal(fixture.calls.length,2);
+ assert.ok(fixture.calls.every(call=>call.url.includes('graphql.json')));
 });
