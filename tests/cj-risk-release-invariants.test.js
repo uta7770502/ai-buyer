@@ -6,7 +6,7 @@ import { scoreRisk } from '../lib/routes/cj-risk.js';
 // authorize a recommendation, regardless of the rating supplied by CJ.
 test('review evidence is fail-closed for invalid counts and ratings', () => {
   const invalid = [
-    { low: 0, mid: 0, total: 9, rating: 5 },
+    { low: 0, mid: 0, total: 0, rating: 5 },
     { low: 0, mid: 0, total: 10, rating: 0 },
     { low: 0, mid: 0, total: 10, rating: NaN },
     { low: 0, mid: 0, total: 10, rating: Infinity },

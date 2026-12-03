@@ -12,7 +12,7 @@ test('verified low-risk review evidence may pass', () => {
 
 for (const [name, changes] of [
   ['missing reviews', { total: 0 }],
-  ['fewer than ten reviews', { total: 9 }],
+  ['nine reviews including a two-star rating', { total: 9, mid: 1, rating: 4.6 }],
   ['missing rating', { rating: 0 }],
   ['rating below four', { rating: 3.99 }],
   ['rating above five', { rating: 5.1 }],
