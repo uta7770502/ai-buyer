@@ -407,3 +407,26 @@ test('legacy diagnostics use exact net margin tiers, server exception evidence a
  assert.equal(factory.nextAction,'verify_factory_replenishment_lead_time');
  assert.match(source,/saleReady:x\.launchEconomicsEligible===true&&x\.finalProfitVerified===true/);
 });
+
+test('preview audit checks the caller before dispatch and keeps production closed',async t=>{
+ const {default:diagnostics}=await import('../api/diagnostics.js');
+ const env={VERCEL_ENV:'preview',VERCEL_GIT_COMMIT_REF:'safety-gate-20261024',AI_BUYER_ADMIN_KEY:'local-fixture'};
+ for(const [name,value] of Object.entries(env)){
+  const previous=process.env[name];
+  t.after(()=>{if(previous===undefined)delete process.env[name];else process.env[name]=previous;});
+  process.env[name]=value;
+ }
+ async function readPlan(headers){
+  const res={code:200,setHeader(){},status(code){this.code=code;return this;},json(body){this.body=body;}};
+  await diagnostics({method:'GET',headers,query:{action:'preview-audit-plan'}},res);
+  return res;
+ }
+ assert.equal((await readPlan({})).code,401);
+ assert.equal((await readPlan({authorization:'Bearer wrong-fixture'})).code,401);
+ const valid={authorization:'Bearer local-fixture'};
+ assert.equal((await readPlan(valid)).body.readOnly,true);
+ delete process.env.AI_BUYER_ADMIN_KEY;
+ assert.equal((await readPlan(valid)).code,503);
+ process.env.VERCEL_ENV='production';
+ assert.equal((await readPlan(valid)).code,404);
+});

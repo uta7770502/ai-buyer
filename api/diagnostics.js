@@ -45,10 +45,8 @@ async function previewPrelaunchSummary(req,res){
   if(req.method!=='GET')return res.status(405).json({ok:false,error:'Method not allowed'});
   const allowed=process.env.VERCEL_ENV==='preview'&&['safety-gate-20261024','fix/prelaunch-audit-timeout-20261123'].includes(process.env.VERCEL_GIT_COMMIT_REF);
   if(!allowed)return res.status(404).json({ok:false});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key missing'});
   const capture={code:200,status(n){this.code=n;return this},setHeader(){return this},json(v){this.body=v;return this},send(v){this.body=v;return this},end(){return this}};
-  await prelaunchOneAction({method:'POST',headers:{authorization:'Bearer '+admin},query:{},body:{}},capture);
+  await prelaunchOneAction({method:'POST',headers:req.headers,query:{},body:{}},capture);
   const b=capture.body||{};
   return res.status(capture.code===200?200:503).json({
     ok:capture.code===200&&b.ok===true,
@@ -193,9 +191,7 @@ async function previewProfitAuditSingle(req,res){
   if(!allowed)return res.status(404).json({ok:false});
   const vid=String(req.query?.vid||'').trim();
   if(!PREVIEW_MANAGED_CJ_VIDS.includes(vid))return res.status(400).json({ok:false,error:'Unknown managed CJ variant'});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key missing'});
-  return previewProfitAudit({method:'GET',headers:{authorization:'Bearer '+admin},query:{...req.query,vid}},res);
+  return previewProfitAudit({method:'GET',headers:req.headers,query:{...req.query,vid}},res);
 }
 
 async function previewCjShopifyStockSync(req,res){
@@ -203,11 +199,9 @@ async function previewCjShopifyStockSync(req,res){
   if(req.method!=='GET')return res.status(405).json({ok:false,error:'Method not allowed'});
   const allowed=process.env.VERCEL_ENV==='preview'&&process.env.VERCEL_GIT_COMMIT_REF==='safety-gate-20261024';
   if(!allowed)return res.status(404).json({ok:false});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key is not configured'});
   return cjShopifyStockSync({
     method:'GET',
-    headers:{...req.headers,authorization:'Bearer '+admin},
+    headers:req.headers,
     query:{}
   },res);
 }
@@ -217,9 +211,7 @@ async function previewReleaseReadiness(req,res){
   if(req.method!=='GET')return res.status(405).json({ok:false,error:'Method not allowed'});
   const allowed=process.env.VERCEL_ENV==='preview'&&['fix/prelaunch-audit-timeout-20261123','safety-gate-20261024'].includes(process.env.VERCEL_GIT_COMMIT_REF);
   if(!allowed)return res.status(404).json({ok:false});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key is not configured'});
-  return releaseReadiness({method:'GET',headers:{...req.headers,authorization:'Bearer '+admin},query:req.query||{}},res);
+  return releaseReadiness({method:'GET',headers:req.headers,query:req.query||{}},res);
 }
 
 async function previewShopifyWebhookCleanup(req,res){
@@ -227,9 +219,7 @@ async function previewShopifyWebhookCleanup(req,res){
   if(req.method!=='POST')return res.status(405).json({ok:false,error:'Method not allowed'});
   const allowed=process.env.VERCEL_ENV==='preview'&&['fix/prelaunch-audit-timeout-20261123','safety-gate-20261024'].includes(process.env.VERCEL_GIT_COMMIT_REF);
   if(!allowed)return res.status(404).json({ok:false});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key is not configured'});
-  return shopifyWebhookCleanup({method:'POST',headers:{...req.headers,authorization:'Bearer '+admin},query:req.query||{},body:req.body||{}},res);
+  return shopifyWebhookCleanup({method:'POST',headers:req.headers,query:req.query||{},body:req.body||{}},res);
 }
 
 async function previewShopifyWebhookAudit(req,res){
@@ -237,9 +227,7 @@ async function previewShopifyWebhookAudit(req,res){
   if(req.method!=='GET')return res.status(405).json({ok:false,error:'Method not allowed'});
   const allowed=process.env.VERCEL_ENV==='preview'&&['fix/prelaunch-audit-timeout-20261123','safety-gate-20261024'].includes(process.env.VERCEL_GIT_COMMIT_REF);
   if(!allowed)return res.status(404).json({ok:false});
-  const admin=String(process.env.AI_BUYER_ADMIN_KEY||'');
-  if(!admin)return res.status(503).json({ok:false,error:'Preview admin key is not configured'});
-  return shopifyWebhookAudit({method:'GET',headers:{...req.headers,authorization:'Bearer '+admin},query:req.query||{}},res);
+  return shopifyWebhookAudit({method:'GET',headers:req.headers,query:req.query||{}},res);
 }
 
 async function previewShopifySessionStatus(req,res){
@@ -317,10 +305,10 @@ async function previewLaunchAuditSummary(req,res){
   // may still be running, and concurrent CJ requests can trigger rate limits.
   const deadline=Date.now()+18000;
   const stages=[
-    ['prelaunch',()=>previewPrelaunchSummary({method:'GET',headers:{},query:{}},prelaunch)],
-    ['freight',()=>previewCjDraftAudit({method:'GET',headers:{},query:{}},freight)],
-    ['stock',()=>previewCjStockAudit({method:'GET',headers:{},query:{}},stock)],
-    ['profit',()=>previewProfitAudit({method:'GET',headers:{},query:{}},profit)]
+    ['prelaunch',()=>previewPrelaunchSummary({method:'GET',headers:req.headers,query:{}},prelaunch)],
+    ['freight',()=>previewCjDraftAudit({method:'GET',headers:req.headers,query:{}},freight)],
+    ['stock',()=>previewCjStockAudit({method:'GET',headers:req.headers,query:{}},stock)],
+    ['profit',()=>previewProfitAudit({method:'GET',headers:req.headers,query:{}},profit)]
   ];
   const completedStages=[];
   for(const [name,run] of stages){
@@ -552,5 +540,14 @@ export default async function handler(req,res){
   const action=String(req.query.action||'');
   const selected=Object.hasOwn(handlers,action)?handlers[action]:null;
   if(!selected)return res.status(404).json({ok:false,error:'Unknown diagnostic route'});
+  if(action.startsWith('preview-')){
+    res.setHeader('Cache-Control','no-store');
+    if(process.env.VERCEL_ENV!=='preview')return res.status(404).json({ok:false});
+    const key=process.env.AI_BUYER_ADMIN_KEY;
+    if(!key)return res.status(503).json({ok:false,error:'Preview admin key missing'});
+    const expected=Buffer.from('Bearer '+key);
+    const provided=Buffer.from(typeof req.headers?.authorization==='string'?req.headers.authorization:'');
+    if(provided.length!==expected.length||!crypto.timingSafeEqual(provided,expected))return res.status(401).json({ok:false,error:'Unauthorized'});
+  }
   return selected(req,res);
 }
