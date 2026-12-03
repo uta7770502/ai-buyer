@@ -152,6 +152,16 @@ async function run(onlyPending=false){
  retryBtn.textContent='未確認 '+retryVids.length+' 商品だけ再監査';
  setBusy(false);
 }
+function marketDeliveryLines(coverage){
+ const validCodes=list=>Array.isArray(list)&&list.every(code=>typeof code==='string'&&/^[A-Z]{2}$/.test(code));
+ if(coverage?.verified!==true||!validCodes(coverage.activeWithoutConfiguredRate)||!validCodes(coverage.configuredRateOutsideActiveMarket)){
+  return ['販売市場と配送設定の国別照合：未確認'];
+ }
+ return [
+  '販売中の市場で配送料の設定がない国：'+(coverage.activeWithoutConfiguredRate.join('、')||'なし'),
+  '配送料の設定があり、有効な販売市場に含まれない国・地域：'+(coverage.configuredRateOutsideActiveMarket.join('、')||'なし')
+ ];
+}
 async function runStockAndReady(){
  if(stockReadyBtn.disabled)return;
  const key=keyInput.value.trim();
@@ -185,6 +195,7 @@ async function runStockAndReady(){
    const labels={supplierInventoryReadOnly:'CJ実在庫取得',inventoryWrite:'在庫更新実行',draftAudit:'下書き商品監査',orderReconciliation:'注文照合キュー',policyRetrieval:'法務情報取得',deliveryRetrieval:'配送設定取得',marketRetrieval:'販売市場取得',orderFulfillmentEndToEnd:'注文・発送・追跡の実連携',returnEndToEnd:'返品の実連携'};
    lines.push('── 検証内訳 ──');
    for(const [stage,label] of Object.entries(labels))lines.push(label+'：'+(stages[stage]?.verified===true?'確認済み':'未検証'));
+   lines.push(...marketDeliveryLines(stages.marketDeliveryConfiguration));
    lines.push('※ 法務・配送設定の取得成功は、内容の適法性や海外配送の保証ではありません。');
    lines.push('※ 注文照合キューの確認は、実注文の連携成功を意味しません。');
   }
@@ -214,6 +225,7 @@ async function runAuthOnly(){
   lines.push('規約：'+(j.shopifyPolicyAudit?.verified===true?'取得成功':'未確認'));
   lines.push('配送：'+(j.shopifyDeliveryAudit?.verified===true?'取得成功':'未確認'));
   lines.push('販売市場：'+(j.shopifyMarketsAudit?.verified===true?'取得成功':'未確認'));
+  lines.push(...marketDeliveryLines(j.marketDeliveryCoverage));
   lines.push('在庫監査・在庫書き込み・商品公開は実行していません。');
  }catch(e){lines.push('接続確認失敗：通信または時間制限');}
  finally{authOnlyResult.textContent=lines.join('\n');setBusy(false);}

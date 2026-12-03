@@ -151,3 +151,15 @@ test('sales targets use exact profit and never treat an internal approval as sal
  assert.equal(label({...row,finalProfitJpy:3000,cjFreightVerified:false}),'未確認');
  assert.match(html,/salesTargetLabel\(x\),yen/);
 });
+
+test('both audit screens distinguish missing rates from countries outside an active market',()=>{
+ const html=fs.readFileSync(new URL('../preview-profit-batch.html',import.meta.url),'utf8');
+ const start=html.indexOf('function marketDeliveryLines('),end=html.indexOf('async function runStockAndReady()',start);
+ const format=Function(html.slice(start,end)+';return marketDeliveryLines')();
+ const audit={verified:true,activeWithoutConfiguredRate:[],configuredRateOutsideActiveMarket:['US','GB']};
+ assert.deepEqual(format(audit),['販売中の市場で配送料の設定がない国：なし','配送料の設定があり、有効な販売市場に含まれない国・地域：US、GB']);
+ assert.match(format({...audit,activeWithoutConfiguredRate:['JP']})[0],/JP$/);
+ for(const invalid of [undefined,{...audit,verified:false},{...audit,activeWithoutConfiguredRate:null}])assert.match(format(invalid)[0],/未確認$/);
+ assert.match(html,/marketDeliveryLines\(stages.marketDeliveryConfiguration\)/);
+ assert.match(html,/marketDeliveryLines\(j.marketDeliveryCoverage\)/);
+});
