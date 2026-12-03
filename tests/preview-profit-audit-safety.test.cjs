@@ -16,7 +16,7 @@ test('audit counters never describe unverified provisional profits as verified',
 
 test('preview profit audit requires caller-provided admin bearer and never fabricates authorization',()=>{assert.match(source,/req\.headers\?\.authorization/);assert.match(source,/crypto\.timingSafeEqual/);assert.match(source,/getShopifyAuthContext\(req\)/);assert.doesNotMatch(source,/getShopifyAuthContext\(\{headers:\{authorization:'Bearer '\+admin\}\}\)/);});
 
-test('CJ freight must be positive and standard margin floor is 25 percent',()=>{assert.match(source,/filter\(x=>x!==null&&x>0\)/);assert.match(source,/const minimumContributionMarginPercent=25;/);assert.match(source,/minimumContributionMarginPercent:25/);});
+test('CJ freight must be positive and standard margin floor is 25 percent',()=>{assert.match(source,/usd===null\|\|usd<=0/);assert.match(source,/const minimumContributionMarginPercent=25;/);assert.match(source,/minimumContributionMarginPercent:25/);});
 
 test('zero CJ supplier price is rejected before any profit estimate',()=>{assert.match(source,/usd===null\|\|usd<=0/);assert.match(source,/reason:'cj-cost-unverified'/);});
 

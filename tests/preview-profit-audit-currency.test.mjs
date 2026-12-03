@@ -1,3 +1,4 @@
+import {lowestFreightQuote} from '../lib/routes/preview-profit-audit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -7,16 +8,11 @@ test('read-only CJ cost audit rejects missing or non-USD supplier currency',()=>
  assert.match(route,/d\?\.currency\|\|d\?\.currencyCode\|\|d\?\.priceCurrency/);
 });
 test('read-only CJ freight audit accepts documented USD quotes with omitted currency metadata',()=>{
- // Exercise the actual quote filter with the same money parser used by the route.
- const parser = route.match(/function money\(v\)\{[\s\S]*?\n\}/);
- const selection = route.match(/const prices=options\.filter\([\s\S]*?;\n\s*if\(!fr\.ok\)/);
- assert.ok(parser && selection, 'freight quote selection is present');
- const pricesFor = Function('options', parser[0] + '\n' + selection[0].split(/;\n\s*if\(!fr\.ok\)/)[0] + ';return prices');
  for (const metadata of [{}, {currency:'USD'}, {currencyCode:' usd '}]) {
-   assert.deepEqual(pricesFor([{...metadata, logisticPrice:'2.50'}]), [2.5]);
+   assert.equal(lowestFreightQuote([{...metadata, logisticPrice:'2.50'}]).usd,2.5);
  }
- for (const quote of [{currency:'EUR', logisticPrice:1}, {currency:'USD', currencyCode:'JPY', logisticPrice:1}, {logisticPrice:[1]}]) {
-   assert.deepEqual(pricesFor([quote]), []);
+ for (const quote of [{logisticPrice:0},{logisticPrice:-1},{currency:'EUR', logisticPrice:1}, {currency:'USD', currencyCode:'JPY', logisticPrice:1}, {logisticPrice:[1]}]) {
+   assert.equal(lowestFreightQuote([quote]),null);
  }
  assert.match(route,/contributionMarginVerified=false,finalProfitVerified=false/);
 });
@@ -60,4 +56,11 @@ test('full draft profit audit refuses foreign-currency or mismatched shops befor
  const query=route.indexOf('const data=await gql(endpoint,auth.token,query,{first:100})');
  assert.ok(guard>0&&query>guard);
  assert.ok(route.includes("Shopify店舗または通貨が一致しないため利益監査を停止しました"));
+});
+
+test('transit estimate belongs only to the priced shipping method',()=>{
+ const fast={logisticName:'Fast',logisticAging:'2-3',logisticPrice:5};
+ const cheap={logisticName:'Standard',logisticPrice:3};
+ assert.deepEqual(lowestFreightQuote([fast,cheap]),{usd:3,method:'Standard',transitEstimate:''});
+ assert.equal(lowestFreightQuote([fast,{...cheap,logisticAging:'6-10'}]).transitEstimate,'6-10');
 });
