@@ -25,7 +25,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px"></div></div>
 <p class="muted">商品監査表は左右にスクロールすると、送料・利益率・最低売価まで確認できます。</p>
 <div class="card audit-table-scroll" role="region" aria-label="商品監査結果（横スクロール）" tabindex="0">
-<table><thead><tr><th>商品／SKU</th><th>内部純利益の試算判定</th><th>在庫判定</th><th>CJ倉庫／工場在庫</th><th>売価</th><th>原価</th><th>送料・CJ輸送目安（発送後）</th><th>試算純利益率</th><th>現売価での販売目標</th><th>目標利益率別の最低売価（30% / 25% / 20%）</th></tr></thead><tbody id="rows"></tbody></table>
+<table><thead><tr><th>商品／SKU</th><th>内部純利益の試算判定</th><th>在庫判定</th><th>CJ倉庫／工場在庫</th><th>売価</th><th>原価</th><th>送料・CJ輸送目安（発送後）</th><th>試算純利益率</th><th>現売価での販売目標</th><th>目標利益率別の最低売価（30% / 25% / 20%）</th><th>現売価での仕入原価上限（30% / 25% / 20%）</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
 <div class="card" id="factoryInquiryCard" hidden><b>工場取り寄せ・補充納期の確認</b><p class="muted">利益率15%以上の取り寄せ候補を保持します。発送準備3〜7営業日は店舗の運用目安で、CJのSKU別保証ではありません。例外・遅延時のみ必要に応じて問い合わせ文を使用してください。</p><textarea id="factoryInquiry" readonly rows="10" style="box-sizing:border-box;width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px"></textarea><button class="secondary" type="button" id="copyFactoryInquiry">問い合わせ文をコピー</button><p class="muted" id="factoryCopyStatus" role="status"></p><a href="https://chat.cjdropshipping.com/" target="_blank" rel="noopener noreferrer">CJサポートを開く</a></div>
 <div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">現在の下書き全件のCJ在庫とShopifyロケーション別在庫を再取得し、成功時のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
@@ -111,7 +111,7 @@ async function run(onlyPending=false){
    if(!r.ok||j.ok!==true||j.readOnly!==true||!x||x.ok!==true||x.sku!==vid||j.rows.length!==1){
     unknown++;retryVids.push(vid);
     const labels={'cj-cost-unverified':'CJ仕入原価・SKU・通貨を確認できません','shopify-product-unverified':'Shopify商品情報を確認できません','duplicate-cj-variant-id':'CJ SKU重複','price-or-variant-unverified':'販売価格またはSKU未確認'};
-    tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">ERROR</td><td colspan="8"></td>';
+    tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">ERROR</td><td colspan="9"></td>';
     tr.lastElementChild.textContent=r.status===401||r.status===403?'管理者認証を確認してください':r.status===429?'アクセス集中・再監査対象':Object.hasOwn(labels,x?.reason)?labels[x.reason]:'監査失敗（HTTP '+r.status+'）・確認が必要';
    }else{
     successfulRows.push(x);
@@ -128,7 +128,9 @@ async function run(onlyPending=false){
     const stockLabel=stockOk?'CJ倉庫在庫あり':x.cjStockVerified===true&&x.stockCandidateEligible===true&&x.requiresFactoryReplenishment===true?'工場取り寄せ候補・発送準備3〜7営業日目安':x.cjStockVerified===true?'在庫不足':'在庫未確認';
     if(!stockOk)stockHold++;
     const p=x.requiredSalePriceByMargin||{};
-    const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認'].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20'])];
+    const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
+    const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
+    const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認'].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
     for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
@@ -136,7 +138,7 @@ async function run(onlyPending=false){
    const tr=document.createElement('tr');
    unknown++;retryVids.push(vid);
    const timeout=e&&(e.name==='AbortError'||e.name==='TimeoutError');
-   tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">'+(timeout?'60秒超過':'通信失敗')+'</td><td colspan="8">'+(timeout?'この商品を保留して次の商品へ進みました':'再試行対象')+'</td>';
+   tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">'+(timeout?'60秒超過':'通信失敗')+'</td><td colspan="9">'+(timeout?'この商品を保留して次の商品へ進みました':'再試行対象')+'</td>';
    tbody.appendChild(tr);
   }
   completed++;bar.style.width=(completed/vids.length*100)+'%';

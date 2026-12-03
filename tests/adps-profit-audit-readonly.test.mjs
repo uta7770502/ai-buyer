@@ -95,7 +95,10 @@ test('price guidance retains current price or proposes a review at 25 percent un
  const a=source.indexOf('export function makeDraftPriceGuidance('),b=source.indexOf('export default async function handler',a);
  const make=Function(source.slice(a,b).replace('export function','function')+';return makeDraftPriceGuidance')();
  const input={salePriceJpy:2000,shippingJpy:600,paymentFeeJpy:71,adCostJpy:200,returnReserveJpy:100,targetPrices:{25:2300,20:2100,15:1950},estimatedMarginTier:15};
- const p=make(input);assert.equal(p.proposedPriceJpy,2300);assert.equal(p.maximumSupplierCostByMargin[25],529);assert.equal(p.maximumSupplierCostByMargin[15],729);assert.equal(p.priceChangeAuthorized,false);assert.equal(p.publicationApproved,false);
+ const mug=make({...input,salePriceJpy:2100,shippingJpy:732,paymentFeeJpy:75,adCostJpy:170,returnReserveJpy:85});
+ assert.deepEqual([30,25,20].map(t=>mug.maximumSupplierCostByMargin[t]),[408,513,618]);
+ assert.equal(make({...input,shippingJpy:2000}).maximumSupplierCostByMargin[30],0);
+ const p=make(input);assert.equal(p.proposedPriceJpy,2300);assert.equal(p.maximumSupplierCostByMargin[30],429);assert.equal(p.maximumSupplierCostByMargin[25],529);assert.equal(p.maximumSupplierCostByMargin[15],729);assert.equal(p.priceChangeAuthorized,false);assert.equal(p.publicationApproved,false);
  assert.equal(make({...input,approvedExceptionTier:20}).preferredTier,25);
  assert.equal(make({...input,approvedExceptionTier:15}).proposedPriceJpy,2000);
  assert.equal(make({...input,shippingJpy:null}),null);
