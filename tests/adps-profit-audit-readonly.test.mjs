@@ -139,3 +139,15 @@ test('factory dispatch planning is explicitly a merchant estimate and does not c
  assert.match(endpoint,/launchEligible:checked\.total>=MIN_LAUNCH_INVENTORY/);
  assert.match(endpoint,/source:'merchant-policy-estimate',guaranteed:false/);
 });
+
+test('sales targets use exact profit and never treat an internal approval as sales approval',()=>{
+ const html=fs.readFileSync(new URL('../preview-profit-batch.html',import.meta.url),'utf8');
+ const start=html.indexOf('function salesTargetLabel('),end=html.indexOf('function buildFactoryInquiry(',start);
+ const label=Function(html.slice(start,end)+';return salesTargetLabel')();
+ const row={salePriceJpy:10000,supplierQuoteVerified:true,cjFreightVerified:true,assumptionsReady:true,marginExceptionApproved:true};
+ for(const [profit,expected] of [[3000,'基本30%達成（試算）'],[2999,'25%例外の検討対象'],[2500,'25%例外の検討対象'],[2499,'20%例外の検討対象'],[2000,'20%例外の検討対象'],[1999,'20%未満・販売候補から除外'],[null,'未確認']]){
+  assert.equal(label({...row,finalProfitJpy:profit}),expected);
+ }
+ assert.equal(label({...row,finalProfitJpy:3000,cjFreightVerified:false}),'未確認');
+ assert.match(html,/salesTargetLabel\(x\),yen/);
+});
