@@ -69,6 +69,13 @@ function buildFactoryInquiry(rows){
 }
 const inquiryCard=document.getElementById('factoryInquiryCard'),inquiry=document.getElementById('factoryInquiry'),copyStatus=document.getElementById('factoryCopyStatus');
 document.getElementById('copyFactoryInquiry').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(inquiry.value);copyStatus.textContent='コピーしました。';}catch{inquiry.focus();inquiry.select();copyStatus.textContent='選択された文章を手動でコピーしてください。';}});
+function appendSupplierVariant(cell,row,vid){
+ const variant=row?.supplierVariant;
+ if(row?.sku!==vid||variant?.vid!==vid)return;
+ const parts=[variant.sku,variant.option||variant.name].filter(Boolean);
+ if(!parts.length)return;
+ cell.append(document.createElement('br'),document.createTextNode('CJ：'+parts.join(' / ')));
+}
 async function run(onlyPending=false){
  if(btn.disabled)return;
  const key=keyInput.value.trim();
@@ -113,6 +120,7 @@ async function run(onlyPending=false){
     const labels={'cj-cost-unverified':'CJ仕入原価・SKU・通貨を確認できません','shopify-product-unverified':'Shopify商品情報を確認できません','duplicate-cj-variant-id':'CJ SKU重複','price-or-variant-unverified':'販売価格またはSKU未確認'};
     tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">ERROR</td><td colspan="9"></td>';
     tr.lastElementChild.textContent=r.status===401||r.status===403?'管理者認証を確認してください':r.status===429?'アクセス集中・再監査対象':Object.hasOwn(labels,x?.reason)?labels[x.reason]:'監査失敗（HTTP '+r.status+'）・確認が必要';
+    if(j.readOnly===true&&j.rows?.length===1)appendSupplierVariant(tr.firstElementChild,x,vid);
    }else{
     successfulRows.push(x);
     const tier=x.estimatedMarginTier;
@@ -131,7 +139,7 @@ async function run(onlyPending=false){
     const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
     const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
     const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認'].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
-    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);}tr.appendChild(td);}
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
   }catch(e){

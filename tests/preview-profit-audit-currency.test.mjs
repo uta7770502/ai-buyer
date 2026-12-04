@@ -1,5 +1,5 @@
 import {supplierPriceCurrency} from '../lib/cj-supplier-currency.js';
-import {lowestFreightQuote} from '../lib/routes/preview-profit-audit.js';
+import {lowestFreightQuote,matchSupplierVariant} from '../lib/routes/preview-profit-audit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -69,4 +69,13 @@ test('transit estimate belongs only to the priced shipping method',()=>{
  const cheap={logisticName:'Standard',logisticPrice:3};
  assert.deepEqual(lowestFreightQuote([fast,cheap]),{usd:3,method:'Standard',transitEstimate:''});
  assert.equal(lowestFreightQuote([fast,{...cheap,logisticAging:'6-10'}]).transitEstimate,'6-10');
+});
+
+test('supplier labels are bound to the exact VID without rounding long identifiers',()=>{
+ const vid='1416372414316679168';
+ const data={vid,variantSku:' TEST ',variantKey:'Blue',variantNameEn:'Cup'};
+ assert.deepEqual(matchSupplierVariant(vid,data),{vid,sku:'TEST',option:'Blue',name:'Cup'});
+ assert.equal(matchSupplierVariant(vid,{...data,vid:'1416372414316679169'}),null);
+ assert.equal(matchSupplierVariant(String(Number(vid)),{...data,vid:Number(vid)}),null);
+ assert.equal(matchSupplierVariant(vid,null),null);
 });
