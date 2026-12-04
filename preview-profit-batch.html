@@ -60,7 +60,8 @@ function salesTargetLabel(row){
    return target===30?'基本30%達成（試算）':target+'%例外の検討対象';
   }
  }
- return '20%未満・販売候補から除外';
+ if(BigInt(profit)*100n>=BigInt(price)*15n)return '15%以上20%未満・販売候補として個別判断';
+ return '15%未満・強制見送り';
 }
 function buildFactoryInquiry(rows){
  const vids=[...new Set(rows.filter(r=>r?.ok===true&&r.cjStockVerified===true&&r.stockCandidateEligible===true&&r.requiresFactoryReplenishment===true&&r.supplierQuoteVerified===true&&r.cjFreightVerified===true&&r.assumptionsReady===true&&[25,20,15].includes(r.estimatedMarginTier)&&/^\d{10,25}$/.test(r.sku)).map(r=>r.sku))];
@@ -155,7 +156,7 @@ async function run(onlyPending=false){
  }
  statusEl.textContent='完了：'+completed+' / '+vids.length;
  document.getElementById('summary').textContent='内部純利益の試算：25%以上 '+pass+'件 / 20%例外 '+exception20+'件 / 15%例外 '+exception15+'件 / 15%未満 '+excluded+'件 / 未確認 '+unknown+'件。別集計：在庫・納期保留 '+stockHold+'件（取得成功行）';
- document.getElementById('decision').textContent='販売目標は基本30%。25%・20%は商品ごとの例外承認が必要です。20%未満は販売候補から除外します。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
+ document.getElementById('decision').textContent='販売目標は基本30%。25%・20%は商品ごとの例外承認が必要です。15%以上20%未満は候補に残し、採否は個別に判断します。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
  inquiry.value=buildFactoryInquiry(successfulRows);inquiryCard.hidden=!inquiry.value;
  retryVids=[...new Set(retryVids)];
  retryBtn.hidden=retryVids.length===0;
