@@ -31,6 +31,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">現在の下書き全件のCJ在庫とShopifyロケーション別在庫を再取得し、成功時のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
 <div class="card"><b>承認済み2商品の在庫同期試験（再更新禁止）</b><p class="muted">猫の肉球デザイン マグカップ・犬用 ボールおもちゃのみ。確認済み在庫の再書き込みは禁止されています。現在の在庫照合は上の読み取り専用監査を使用してください。工場在庫・公開・決済・注文は対象外です。</p><button class="secondary" type="button" id="stockTrial">再更新禁止の確認</button><pre id="stockTrialResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
 <div class="card muted">「25% PASS」は内部純利益の試算結果です。初回の利益条件は15%以上です。実決済手数料は販売後に別監査で照合します。</div>
+<script src="/draft-margin-label.js"></script>
 <script>
 
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
@@ -50,15 +51,6 @@ const stockTrialBtn=document.getElementById('stockTrial'),stockTrialResult=docum
 let trialAttempted=false;
 function setBusy(busy){stockTrialBtn.disabled=busy||trialAttempted;btn.disabled=busy;retryBtn.disabled=busy;stockReadyBtn.disabled=busy;authOnlyBtn.disabled=busy;keyInput.disabled=busy;clearKey.disabled=busy;}
 function yen(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?'¥'+Math.round(Number(v)).toLocaleString():'—'}
-function salesTargetLabel(row){
- const {salePriceJpy:price,finalProfitJpy:profit}=row;
- if(row.supplierQuoteVerified!==true||row.cjFreightVerified!==true||row.assumptionsReady!==true||
-    !Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(profit))return '未確認';
- // Compare the unrounded yen amounts even when the displayed percentage rounds up.
- if(BigInt(profit)*100n>BigInt(price)*20n)return '利益条件OK・商品条件を満たせば個別確認不要';
- if(BigInt(profit)*100n>=BigInt(price)*15n)return 'ローンチ時の利益条件OK・ローンチ後は毎回確認';
- return '15%未満・強制見送り';
-}
 function buildFactoryInquiry(rows){
  const vids=[...new Set(rows.filter(r=>r?.ok===true&&r.cjStockVerified===true&&r.stockCandidateEligible===true&&r.requiresFactoryReplenishment===true&&r.supplierQuoteVerified===true&&r.cjFreightVerified===true&&r.assumptionsReady===true&&[25,20,15].includes(r.estimatedMarginTier)&&/^\d{10,25}$/.test(r.sku)).map(r=>r.sku))];
  if(!vids.length)return '';

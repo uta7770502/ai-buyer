@@ -47,10 +47,10 @@ test('factory hold still displays independent margin tier and target prices with
  const html=fs.readFileSync(new URL('../index.html',import.meta.url),'utf8');
  const block=html.slice(html.indexOf('async function runDraftMarginAudit(){'),html.indexOf('async function saveDraftCostScenario(){'));
  const out={textContent:''};
- const row={sku:'1234567890123456',title:'Fixture',ok:true,estimatedAuditStatus:'hold',estimatedMarginTier:20,assumptionsReady:true,salePriceJpy:2000,requiredSalePriceByMargin:{25:2200,20:1980},finalMarginPercent:20.8,requiresFactoryReplenishment:true};
- const run=Function('document','getTestAdminKey','fetch','yen','let currentStockEvidence=null;'+block+';return runDraftMarginAudit;')({getElementById:()=>out},()=> 'fixture',async(url,options)=>{assert.equal(options.method,undefined);return {ok:true,json:async()=>({ok:true,readOnly:true,catalogComplete:true,targetCount:1,total:1,rows:[row]})}},n=>'¥'+n);
+ const row={sku:'1234567890123456',title:'Fixture',ok:true,estimatedAuditStatus:'hold',estimatedMarginTier:20,assumptionsReady:true,salePriceJpy:2000,finalProfitJpy:416,supplierQuoteVerified:true,cjFreightVerified:true,requiredSalePriceByMargin:{25:2200,20:1980},finalMarginPercent:20.8,requiresFactoryReplenishment:true};
+ const run=Function('document','getTestAdminKey','fetch','yen',fs.readFileSync(new URL('../draft-margin-label.js',import.meta.url),'utf8')+';let currentStockEvidence=null;'+block+';return runDraftMarginAudit;')({getElementById:()=>out},()=> 'fixture',async(url,options)=>{assert.equal(options.method,undefined);return {ok:true,json:async()=>({ok:true,readOnly:true,catalogComplete:true,targetCount:1,total:1,rows:[row]})}},n=>'¥'+n);
  await run();
- assert.match(out.textContent,/20%以上25%未満/);
+ assert.match(out.textContent,/商品条件を満たせば個別確認不要/);
  assert.match(out.textContent,/25%に必要な価格 ¥2200/);
  assert.match(out.textContent,/20%に必要な価格 ¥1980/);
  assert.match(out.textContent,/補充日数未確認/);
@@ -145,8 +145,8 @@ test('factory dispatch planning is explicitly a merchant estimate and does not c
 
 test('sales targets use exact profit and never treat an internal approval as sales approval',()=>{
  const html=fs.readFileSync(new URL('../preview-profit-batch.html',import.meta.url),'utf8');
- const start=html.indexOf('function salesTargetLabel('),end=html.indexOf('function buildFactoryInquiry(',start);
- const label=Function(html.slice(start,end)+';return salesTargetLabel')();
+ assert.ok(html.includes('src="/draft-margin-label.js"'));
+ const label=Function(fs.readFileSync(new URL('../draft-margin-label.js',import.meta.url),'utf8')+';return salesTargetLabel')();
  const row={salePriceJpy:10000,supplierQuoteVerified:true,cjFreightVerified:true,assumptionsReady:true,marginExceptionApproved:true};
  for(const [profit,expected] of [[3000,'利益条件OK・商品条件を満たせば個別確認不要'],[2001,'利益条件OK・商品条件を満たせば個別確認不要'],[2000,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1999,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1500,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1499,'15%未満・強制見送り'],[null,'未確認']]){
   assert.equal(label({...row,finalProfitJpy:profit}),expected);
