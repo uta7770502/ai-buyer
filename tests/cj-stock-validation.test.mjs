@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { validateCJStockResponse as validate, classifyCJAvailability } from '../lib/cj-stock-validation.js';
+import { validateCJStockResponse as validate, validateChinaVariantStock, classifyCJAvailability } from '../lib/cj-stock-validation.js';
 
 const row = (cj, factory = 0, extra = {}) => ({ cjInventoryNum: cj, factoryInventoryNum: factory, totalInventoryNum: Number(cj) + Number(factory), ...extra });
 const response = data => ({ result: true, data });
@@ -57,4 +57,15 @@ test('mixed CJ and factory stock reaches recommendation threshold without inflat
  const y=classifyCJAvailability(validate(response([row(2,2)])));
  assert.equal(y.recommendationEligible,false);
  assert.equal(y.shopifyAvailable,2);
+});
+
+test('China quote uses only the requested variant and Chinese stock',()=>{
+ const cn=row(0,7,{vid:'variant-A',countryCode:'CN'});
+ const us=row(12,0,{vid:'variant-A',countryCode:'US'});
+ const check=data=>validateChinaVariantStock({result:true,data},'variant-A');
+ assert.equal(check([us,cn]).total,0);
+ assert.equal(check([us,cn]).factoryTotal,7);
+ assert.equal(check([us]).ok,false);
+ assert.equal(check([{...cn,vid:'variant-B'}]).ok,false);
+ assert.equal(check([{...cn,countryCode:null}]).ok,false);
 });
