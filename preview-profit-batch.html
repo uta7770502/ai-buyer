@@ -55,6 +55,7 @@ function salesTargetLabel(row){
  if(row.supplierQuoteVerified!==true||row.cjFreightVerified!==true||row.assumptionsReady!==true||
     !Number.isSafeInteger(price)||price<=0||!Number.isSafeInteger(profit))return '未確認';
  // Compare the unrounded yen amounts even when the displayed percentage rounds up.
+ if(BigInt(profit)*100n>BigInt(price)*20n)return '利益条件OK・商品条件を満たせば個別確認不要';
  if(BigInt(profit)*100n>=BigInt(price)*15n)return 'ローンチ時の利益条件OK・ローンチ後は毎回確認';
  return '15%未満・強制見送り';
 }
@@ -151,7 +152,7 @@ async function run(onlyPending=false){
  }
  statusEl.textContent='完了：'+completed+' / '+vids.length;
  document.getElementById('summary').textContent='内部純利益の試算：25%以上 '+pass+'件 / 20%以上25%未満 '+exception20+'件 / 15%以上20%未満 '+exception15+'件 / 15%未満 '+excluded+'件 / 未確認 '+unknown+'件。別集計：在庫・納期保留 '+stockHold+'件（取得成功行）';
- document.getElementById('decision').textContent='初回ローンチは15%以上で利益条件を満たします。ローンチ後は商品ごとに毎回確認します。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
+ document.getElementById('decision').textContent='初回ローンチは15%以上で利益条件を満たします。ローンチ後は15%以上20%以下を毎回確認します。20%超は商品条件を満たせば個別確認不要です。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
  inquiry.value=buildFactoryInquiry(successfulRows);inquiryCard.hidden=!inquiry.value;
  retryVids=[...new Set(retryVids)];
  retryBtn.hidden=retryVids.length===0;

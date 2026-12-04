@@ -148,7 +148,7 @@ test('sales targets use exact profit and never treat an internal approval as sal
  const start=html.indexOf('function salesTargetLabel('),end=html.indexOf('function buildFactoryInquiry(',start);
  const label=Function(html.slice(start,end)+';return salesTargetLabel')();
  const row={salePriceJpy:10000,supplierQuoteVerified:true,cjFreightVerified:true,assumptionsReady:true,marginExceptionApproved:true};
- for(const [profit,expected] of [[3000,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[2999,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[2500,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[2499,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[2000,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1999,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1500,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1499,'15%未満・強制見送り'],[null,'未確認']]){
+ for(const [profit,expected] of [[3000,'利益条件OK・商品条件を満たせば個別確認不要'],[2001,'利益条件OK・商品条件を満たせば個別確認不要'],[2000,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1999,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1500,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1499,'15%未満・強制見送り'],[null,'未確認']]){
   assert.equal(label({...row,finalProfitJpy:profit}),expected);
  }
  assert.equal(label({...row,finalProfitJpy:3000,cjFreightVerified:false}),'未確認');
