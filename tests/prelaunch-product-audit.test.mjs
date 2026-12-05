@@ -123,10 +123,10 @@ test('delivery copy distinguishes arrival from dispatch and returns',async()=>{
   const source=readFileSync(new URL('../lib/routes/prelaunch-product-audit.js',import.meta.url),'utf8');
   const context=vm.createContext({});
   vm.runInContext(source.slice(source.indexOf('const VERSION'),source.indexOf('export default')),context);
-  for(const copy of ['発送後５〜８営業日でお届けします。','到着目安：約2週間です。']){
+  for(const copy of ['発送後５〜８営業日でお届けします。','到着目安：約2週間です。','こちらの商品は海外から発送します。日本へのお届けは、発送後4〜7日が目安です。ご注文から発送までの準備期間は別途かかります。']){
     assert.equal(context.hasDeliveryEstimate(copy),true,copy);
   }
-  for(const copy of ['ご注文後3日以内に発送。','到着後7日以内に返品可能。','お届け目安：未定。','配送日数：8〜5日。']){
+  for(const copy of ['ご注文後3日以内に発送。','到着後7日以内に返品可能。','お届け目安：未定。','配送日数：8〜5日。','日本へのお届けは、発送後7〜4日が目安です。','発送準備は、注文後4〜7日が目安です。']){
     assert.equal(context.hasDeliveryEstimate(copy),false,copy);
   }
 });
