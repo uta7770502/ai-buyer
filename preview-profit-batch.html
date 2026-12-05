@@ -206,6 +206,14 @@ async function runStockAndReady(){
    lines.push('※ 注文照合キューの確認は、実注文の連携成功を意味しません。');
   }
   lines.push('公開直前準備：'+(result.readyToFinalManualStep===true?'READY（手動承認が必要）':'保留'));
+  const products=result.productAudit?.products;
+  if(Array.isArray(products)){
+   for(const product of products){
+    if(product.status!=='DRAFT'||product.excluded||product.ready)continue;
+    const reasons=Array.isArray(product.reasons)?product.reasons.filter(reason=>typeof reason==='string'&&reason.trim()):[];
+    lines.push(String(product.title||product.sku||'下書き商品')+'：'+(reasons.join('／')||'未完了の理由を取得できません'));
+   }
+  }
   for(const b of Array.isArray(result.blockers)?result.blockers:[])lines.push('残項目：'+String(b));
   for(const w of Array.isArray(result.warnings)?result.warnings:[])lines.push('注意：'+String(w));
  }catch(e){lines.push('監査通信エラー：'+(e?.name==='TimeoutError'||e?.name==='AbortError'?'時間切れ':'通信失敗'));}
