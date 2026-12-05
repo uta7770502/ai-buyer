@@ -1,5 +1,5 @@
 import {supplierPriceCurrency} from '../lib/cj-supplier-currency.js';
-import {lowestFreightQuote,matchSupplierVariant} from '../lib/routes/preview-profit-audit.js';
+import {lowestFreightQuote,matchSupplierVariant,quoteForSavedJapanMethod} from '../lib/routes/preview-profit-audit.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import {readFileSync} from 'node:fs';
@@ -78,4 +78,20 @@ test('supplier labels are bound to the exact VID without rounding long identifie
  assert.equal(matchSupplierVariant(vid,{...data,vid:'1416372414316679169'}),null);
  assert.equal(matchSupplierVariant(String(Number(vid)),{...data,vid:Number(vid)}),null);
  assert.equal(matchSupplierVariant(vid,null),null);
+});
+
+test('saved Japan method uses its own current variant quote',()=>{
+ const vid='1416372414316679168';
+ const saved={shopifySku:vid,origin:'CN',destination:'JP',quantity:1,method:'Special'};
+ const options=[{logisticName:'Other',logisticPrice:1,logisticAging:'30-40'},{logisticName:'Special',logisticPrice:5,logisticAging:'6-12'}];
+ const compare=(input,rows=options)=>quoteForSavedJapanMethod(JSON.stringify(input),vid,rows);
+ assert.deepEqual(compare(saved),{method:'Special',quote:{usd:5,method:'Special',transitEstimate:'6-12'}});
+ assert.deepEqual(compare(saved,options.slice(0,1)),{method:'Special',quote:null});
+ for(const change of [{destination:'US'},{origin:'US'},{quantity:2},{shopifySku:'other'}])assert.equal(compare({...saved,...change}),null);
+ const raw=JSON.stringify({...saved,weightGrams:250,dimensionsCm:[18,8,8]});
+ const variant={vid,variantWeight:'250',variantLength:80,variantWidth:180,variantHeight:80};
+ assert.equal(quoteForSavedJapanMethod(raw,vid,options,variant).measurementsMatch,true);
+ assert.equal(quoteForSavedJapanMethod(raw,vid,options,{...variant,variantWeight:300}).measurementsMatch,false);
+ assert.equal(quoteForSavedJapanMethod(raw,vid,options,{...variant,variantHeight:null}).measurementsMatch,undefined);
+ assert.equal(quoteForSavedJapanMethod('invalid',vid,options),null);
 });
