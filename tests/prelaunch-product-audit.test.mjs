@@ -15,7 +15,7 @@ test('prelaunch product audit blocks incomplete ODDLY drafts',async t=>{
   t.after(()=>{for(const k of Object.keys(process.env))if(!(k in prev))delete process.env[k];Object.assign(process.env,prev)});
   t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({data:{products:{
     nodes:[{
-      id:'gid://shopify/Product/1',title:'テスト商品',description:'日本語の商品説明',handle:'test',status:'DRAFT',vendor:'ODDLY',tags:[],
+      id:'gid://shopify/Product/1',title:'テスト商品',description:'日本語の商品説明。お届け目安：発送後5〜8営業日。',handle:'test',status:'DRAFT',vendor:'ODDLY',tags:[],
       variants:{nodes:[{id:'gid://shopify/ProductVariant/1',sku:'1234567890123456',price:'2980',inventoryPolicy:'DENY',inventoryItem:{tracked:true}}],pageInfo:{hasNextPage:false}},
       media:{nodes:[{image:{url:'https://example.com/a.jpg'}}],pageInfo:{hasNextPage:false}},
       metafields:{nodes:[
@@ -27,7 +27,7 @@ test('prelaunch product audit blocks incomplete ODDLY drafts',async t=>{
         {key:'return_days',value:'7'},{key:'ad_cost_per_order_jpy',value:'800'},{key:'return_reserve_per_order_jpy',value:'200'}
       ],pageInfo:{hasNextPage:false}}
     },{
-      id:'gid://shopify/Product/2',title:'English only',description:'English only',handle:'bad',status:'DRAFT',vendor:'ODDLY',tags:['要日本語確認'],
+      id:'gid://shopify/Product/2',title:'English only',description:'3〜7営業日で発送。到着後7日以内は返品可。',handle:'bad',status:'DRAFT',vendor:'ODDLY',tags:['要日本語確認'],
       variants:{nodes:[{id:'gid://shopify/ProductVariant/2',sku:'',price:'0'}],pageInfo:{hasNextPage:false}},
       media:{nodes:[],pageInfo:{hasNextPage:false}},
       metafields:{nodes:[],pageInfo:{hasNextPage:false}}
@@ -45,6 +45,7 @@ test('prelaunch product audit blocks incomplete ODDLY drafts',async t=>{
   assert.equal(r.body.publishingEligible,false);
   assert.equal(r.body.recommendationEligible,false);
   const blocked=r.body.products.find(p=>p.id==='gid://shopify/Product/2');
+  assert.ok(blocked?.reasons.includes('商品説明でお届け日数を確認できません'));
   assert.ok(blocked?.reasons.includes('SKU未設定'));
   assert.ok(blocked?.reasons.includes('商品画像なし'));
   assert.equal(r.body.products[0].id,'gid://shopify/Product/2');
@@ -99,7 +100,7 @@ test('archived managed products are excluded without hiding active or unknown pr
  const prev={...process.env};
  Object.assign(process.env,{AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token'});
  t.after(()=>{for(const k of Object.keys(process.env))if(!(k in prev))delete process.env[k];Object.assign(process.env,prev)});
- const draft={id:'gid://shopify/Product/1',title:'日本語商品',description:'日本語説明',status:'DRAFT',vendor:'ODDLY',tags:[],
+ const draft={id:'gid://shopify/Product/1',title:'日本語商品',description:'日本語説明。配送日数：７～１０日。',status:'DRAFT',vendor:'ODDLY',tags:[],
  variants:{nodes:[{id:'v1',sku:'123456789012',price:'2000',inventoryPolicy:'DENY',inventoryItem:{tracked:true}}],pageInfo:{hasNextPage:false}},
  media:{nodes:[{image:{url:'https://example.com/p.jpg'}}],pageInfo:{hasNextPage:false}},
  metafields:{nodes:[{key:'adps_audience',value:'飼い主'},{key:'adps_summary',value:'要約'},{key:'adps_why',value:'理由'},{key:'shipping_price_jpy',value:'500'},{key:'shipping_country',value:'JP'},{key:'return_days',value:'7'},{key:'ad_cost_per_order_jpy',value:'800'},{key:'return_reserve_per_order_jpy',value:'200'}],pageInfo:{hasNextPage:false}}};
@@ -115,6 +116,19 @@ test('archived managed products are excluded without hiding active or unknown pr
  nodes=[draft,{id:'gid://shopify/Product/4',status:'ARCHIVED',vendor:'Unexpected'}];
  const third=res();await audit(req,third);
  assert.equal(third.body.allDraftsReady,false);assert.equal(third.body.archivedCount,0);
+});
+
+test('delivery copy distinguishes arrival from dispatch and returns',async()=>{
+  const {default:vm}=await import('node:vm');
+  const source=readFileSync(new URL('../lib/routes/prelaunch-product-audit.js',import.meta.url),'utf8');
+  const context=vm.createContext({});
+  vm.runInContext(source.slice(source.indexOf('const VERSION'),source.indexOf('export default')),context);
+  for(const copy of ['発送後５〜８営業日でお届けします。','到着目安：約2週間です。']){
+    assert.equal(context.hasDeliveryEstimate(copy),true,copy);
+  }
+  for(const copy of ['ご注文後3日以内に発送。','到着後7日以内に返品可能。','お届け目安：未定。','配送日数：8〜5日。']){
+    assert.equal(context.hasDeliveryEstimate(copy),false,copy);
+  }
 });
 
 test('inventory safety rejects untracked, unknown and overselling variants',async()=>{
@@ -161,7 +175,7 @@ test('duplicate CJ variant IDs block both otherwise-ready drafts',async t=>{
  Object.assign(process.env,{AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token'});
  t.after(()=>{for(const k of Object.keys(process.env))if(!(k in prev))delete process.env[k];Object.assign(process.env,prev)});
  const product=id=>({
-  id:'gid://shopify/Product/'+id,title:'日本語商品'+id,description:'日本語の商品説明',handle:'product-'+id,status:'DRAFT',vendor:'ODDLY',tags:[],
+  id:'gid://shopify/Product/'+id,title:'日本語商品'+id,description:'日本語の商品説明。お届け目安：発送後5〜8営業日。',handle:'product-'+id,status:'DRAFT',vendor:'ODDLY',tags:[],
   variants:{nodes:[{sku:'1234567890123456',price:'2980',inventoryPolicy:'DENY',inventoryItem:{tracked:true}}],pageInfo:{hasNextPage:false}},
   media:{nodes:[{image:{url:'https://example.com/item.jpg'}}],pageInfo:{hasNextPage:false}},
   metafields:{nodes:[{key:'adps_audience',value:'一般消費者'},{key:'adps_summary',value:'商品要約'},{key:'adps_why',value:'選定理由'},{key:'shipping_price_jpy',value:'500'},{key:'shipping_country',value:'JP'},{key:'return_days',value:'7'},{key:'ad_cost_per_order_jpy',value:'800'},{key:'return_reserve_per_order_jpy',value:'200'}],pageInfo:{hasNextPage:false}}
