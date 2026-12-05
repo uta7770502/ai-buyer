@@ -2,6 +2,8 @@ import assert from 'node:assert/strict';
 import test from 'node:test';
 import handler from '../lib/routes/cj-tracking-sync.js';
 
+import readTracking from '../lib/routes/cj-order-tracking.js';
+
 const env={
   AI_BUYER_ADMIN_KEY:'test-admin',
   CJ_SANDBOX_TRACKING_SYNC_ENABLED:'true',
@@ -22,7 +24,7 @@ const order=(fulfillments=[])=>({
   }]}
 });
 const json=(data)=>({ok:true,json:async()=>data});
-async function invoke({authorization='Bearer test-admin',enabled='true',sandbox=1,shipped=true,shopifyOrder=order(),afterWrite=order([{id:fulfillmentId,trackingInfo:[{number:'TRACK123'}]}]),mutationId=fulfillmentId,mutationErrors=[],lockClaim='OK',shopifyApiError=false,mutationTimeout=false,trackingNumber='TRACK123'}={}){
+async function invoke({readOnly=false,authorization='Bearer test-admin',enabled='true',sandbox=1,shipped=true,shopifyOrder=order(),afterWrite=order([{id:fulfillmentId,trackingInfo:[{number:'TRACK123'}]}]),mutationId=fulfillmentId,mutationErrors=[],lockClaim='OK',shopifyApiError=false,mutationTimeout=false,trackingNumber='TRACK123'}={}){
   const previous={};
   for(const [k,v] of Object.entries({...env,CJ_SANDBOX_TRACKING_SYNC_ENABLED:enabled})){previous[k]=process.env[k];process.env[k]=v;}
   const fetchBefore=globalThis.fetch;
@@ -34,7 +36,7 @@ async function invoke({authorization='Bearer test-admin',enabled='true',sandbox=
       if(cmd[0]==='SET'){locks++;return json({result:locks===1?lockClaim:'OK'});}
       throw Error('unexpected redis operation');
     }
-    if(url.includes('getOrderDetail'))return json({result:true,data:{isSandbox:sandbox,orderStatus:shipped?'SHIPPED':'CREATED',trackNumber:trackingNumber}});
+    if(url.includes('getOrderDetail'))return json({result:true,data:{orderId:'CJTEST123',isSandbox:sandbox,orderStatus:shipped?'SHIPPED':'CREATED',trackNumber:trackingNumber}});
     if(url.includes('graphql.json')){
       if(shopifyApiError)return json({errors:[{message:'API unavailable'}]});
       const body=JSON.parse(opts.body);
@@ -46,7 +48,8 @@ async function invoke({authorization='Bearer test-admin',enabled='true',sandbox=
   let statusCode=0,body;
   const res={setHeader(){},status(code){statusCode=code;return this;},json(value){body=value;return value;}};
   try{
-    await handler({method:'POST',headers:{authorization},body:{shopifyOrderId:'123'}},res);
+    if(readOnly)await readTracking({method:'GET',headers:{authorization},query:{shopifyOrderId:'123'}},res);
+    else await handler({method:'POST',headers:{authorization},body:{shopifyOrderId:'123'}},res);
     return {statusCode,body,writes,reads,locks};
   }finally{
     globalThis.fetch=fetchBefore;
@@ -244,4 +247,19 @@ test('partially refunded Shopify orders cannot create tracking fulfillments',asy
   assert.equal(x.statusCode,409);
   assert.equal(x.writes,0);
   assert.equal(x.locks,0);
+});
+
+test('tracking preview with incomplete order history never recommends sync',async()=>{
+ for(const change of [{fulfillments:null},{fulfillments:[{trackingInfo:null}]},{fulfillments:[{trackingInfo:[]}]}]){
+  const result=await invoke({readOnly:true,shopifyOrder:{...order(),...change}});
+  assert.equal(result.body.eligibleForSync,false);
+  assert.equal(result.body.shopifySyncAction,'none');
+  assert.equal(result.writes,0);
+ }
+ const paid=order();
+ delete paid.cancelledAt;
+ assert.equal((await invoke({readOnly:true,shopifyOrder:paid})).body.shopifySyncVerified,false);
+ const write=await invoke({shopifyOrder:paid});
+ assert.equal(write.statusCode,409);
+ assert.equal(write.locks,0);
 });
