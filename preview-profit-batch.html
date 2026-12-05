@@ -185,7 +185,7 @@ async function runStockAndReady(){
   if(Array.isArray(data.productQueryProbes))for(const probe of data.productQueryProbes)lines.push('項目別検査：'+String(probe.name)+' / '+(probe.ok===true?'PASS':String(probe.code||'FAIL')));
   if(Array.isArray(data.rows)){
    for(const row of data.rows){
-    lines.push(String(row.title||row.vid||'商品')+'：'+(row.ok===true?'CJ倉庫 '+String(row.cjStock??'未確認')+' / 工場 '+String(row.factoryStock??'未確認')+' / Shopify '+String(row.shopifyStock??'未確認'):String(row.reason||'未確認')));
+    lines.push(String(row.title||row.vid||'商品')+'：'+(row.ok===true?'中国倉庫 '+String(row.chinaWarehouseStock??'未確認')+' / 中国工場 '+String(row.chinaFactoryStock??'未確認')+' / 全地域のCJ倉庫 '+String(row.cjStock??'未確認')+' / Shopify '+String(row.shopifyStock??'未確認'):String(row.reason||'未確認')));
    }
   }
   const complete=response.ok&&data.ok===true&&data.readOnly===true&&data.allVerified===true&&Number.isSafeInteger(data.variants)&&data.variants>0&&Array.isArray(data.rows)&&data.rows.length===data.variants&&data.syncPlan?.ready===true&&data.syncPlan?.writeLocked===true&&data.syncPlan?.mutationPerformed===false&&typeof data.stockEvidence==='string';

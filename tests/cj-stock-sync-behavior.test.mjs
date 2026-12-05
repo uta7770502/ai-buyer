@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import handler,{verifyStockReadback,verifyStockWritePlan,executeStockWritePlan} from '../lib/routes/cj-shopify-stock-sync.js';
 import {verifyStockEvidence} from '../lib/stock-audit-evidence.js';
 
-async function run(t,{failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
+async function run(t,{multiCountry=false,failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
   const env={AI_BUYER_ADMIN_KEY:'test-key',CJ_SHOPIFY_STOCK_SYNC_ENABLED:'true',CJ_ACCESS_TOKEN:'test-cj',SHOPIFY_ALLOWED_SHOP_DOMAIN:trial?'jhw0b5-1k.myshopify.com':'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'test-shopify',VERCEL_ENV:trialEnv,KV_REST_API_URL:'https://stock-test.invalid',KV_REST_API_TOKEN:'test-redis',UPSTASH_REDIS_REST_URL:'https://production-not-used.invalid',UPSTASH_REDIS_REST_TOKEN:'not-used',VERCEL_GIT_COMMIT_REF:'safety-gate-20261024',SHOPIFY_TOKEN_ENCRYPTION_KEY:'ab'.repeat(32)};
   for(const [k,v] of Object.entries(env)){const old=process.env[k];process.env[k]=v;t.after(()=>old===undefined?delete process.env[k]:process.env[k]=old);}
   t.mock.method(globalThis,'setTimeout',fn=>{fn();return 0;});
@@ -23,6 +23,13 @@ async function run(t,{failure=false,throws=false,transient=false,mutation='ok',d
       if(events.filter(x=>x==='cj').length===2){
         if(transient)throw Error('timeout');
         if(failure)return reply({result:false});
+      }
+      if(multiCountry){
+        const vid=new URL(url).searchParams.get('vid');
+        return reply({result:true,data:[
+          {countryCode:'CN',vid,cjInventoryNum:0,factoryInventoryNum:20,totalInventoryNum:20},
+          {countryCode:'US',vid,cjInventoryNum:14,factoryInventoryNum:0,totalInventoryNum:14}
+        ]});
       }
       return reply({result:true,data:[{cjInventoryNum:5,factoryInventoryNum:0,totalInventoryNum:5}]});
     }
@@ -74,6 +81,12 @@ for(const mutation of ['timeout','missing','reject'])test('apply never reaches '
  assert.deepEqual(events,['read']);
 });
 test('dry-run verifies all rows without writes',async t=>{const {res,events}=await run(t,{dry:true});assert.equal(res.body.ok,true);assert.equal(res.body.needsSync,2);assert.ok(!events.includes('write'));});
+test('read-only audit distinguishes Chinese and aggregate stocks from one response',async t=>{
+ const {res,events}=await run(t,{dry:true,multiCountry:true});
+ assert.deepEqual(res.body.rows.map(r=>[r.chinaWarehouseStock,r.chinaFactoryStock,r.cjStock]),[[0,20,14],[0,20,14]]);
+ assert.equal(events.filter(e=>e==='cj').length,2);
+ assert.ok(!events.includes('write'));
+});
 test('partial dry-run is not successful',async t=>{const {res}=await run(t,{dry:true,failure:true});assert.equal(res.body.ok,false);assert.equal(res.body.partial,true);});
 
 for(const dry of [true,false])for(const kind of ['duplicateSku','duplicateItem','empty'])test(`${dry?'dry-run':'apply'} rejects ${kind} before supplier requests`,async t=>{
