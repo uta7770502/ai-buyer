@@ -1,7 +1,17 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
-import oneAction from '../lib/routes/prelaunch-one-action.js';
+import oneAction, { launchDraftCoverage } from '../lib/routes/prelaunch-one-action.js';
+
+test('initial assortment counts audited products and requires a complete catalog',()=>{
+  const audit = {code:200,body:{ok:true,partial:false,draftCount:12}};
+  for (const [ready, missing, sufficient] of [[0,10,false],[9,1,false],[10,0,true],[12,0,true]]) {
+    audit.body.readyDrafts = ready;
+    assert.deepEqual(launchDraftCoverage(audit), {minimum:10,ready,missing,sufficient});
+  }
+  audit.body.partial = true;
+  assert.deepEqual(launchDraftCoverage(audit), {minimum:10,ready:null,missing:null,sufficient:false});
+});
 
 function response(){
   return {code:200,headers:{},setHeader(k,v){this.headers[k]=v;return this},status(n){this.code=n;return this},json(v){this.body=v;return this},send(v){this.body=v;return this},end(){return this}};
@@ -76,6 +86,8 @@ test('read-only connectivity alone cannot complete the final manual gate',async 
   assert.equal(res.code,200);
   assert.equal(res.body.readyToFinalManualStep,false);
   assert.ok(res.body.blockers.some(x=>x.startsWith('未検証：')));
+  assert.equal(res.body.checks.minimumLaunchProducts,false);
+  assert.ok(res.body.blockers.some(x=>x.includes('10商品必要')));
   assert.equal(res.body.changedPublicationState,false);
   assert.equal(res.body.changedCheckoutState,false);
   assert.equal(res.body.createdLiveOrder,false);
