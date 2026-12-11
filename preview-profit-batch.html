@@ -30,7 +30,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <div class="card" id="factoryInquiryCard" hidden><b>工場取り寄せ・補充納期の確認</b><p class="muted">利益率15%以上の取り寄せ候補を保持します。発送準備3〜7営業日は店舗の運用目安で、CJのSKU別保証ではありません。例外・遅延時のみ必要に応じて問い合わせ文を使用してください。</p><textarea id="factoryInquiry" readonly rows="10" style="box-sizing:border-box;width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px"></textarea><button class="secondary" type="button" id="copyFactoryInquiry">問い合わせ文をコピー</button><p class="muted" id="factoryCopyStatus" role="status"></p><a href="https://chat.cjdropshipping.com/" target="_blank" rel="noopener noreferrer">CJサポートを開く</a></div>
 <div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">現在の下書き全件のCJ在庫とShopifyロケーション別在庫を再取得し、成功時のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
 <div class="card"><b>承認済み2商品の在庫同期試験（再更新禁止）</b><p class="muted">猫の肉球デザイン マグカップ・犬用 ボールおもちゃのみ。確認済み在庫の再書き込みは禁止されています。現在の在庫照合は上の読み取り専用監査を使用してください。工場在庫・公開・決済・注文は対象外です。</p><button class="secondary" type="button" id="stockTrial">再更新禁止の確認</button><pre id="stockTrialResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
-<div class="card muted">「25% PASS」は内部純利益の試算結果です。初回の利益条件は15%以上です。実決済手数料は販売後に別監査で照合します。</div>
+<div class="card muted">「25% PASS」は内部純利益の試算結果です。通常の採用基準は25%以上です。15%以上25%未満は登録のたびに利用者が判断します。実決済手数料は販売後に別監査で照合します。</div>
 <script src="/draft-margin-label.js"></script>
 <script>
 
@@ -124,8 +124,8 @@ async function run(onlyPending=false){
     const stockOk=x.cjStockVerified===true&&x.cjStockAvailable===true&&Number.isSafeInteger(x.cjStockQuantity)&&x.cjStockQuantity>=5;
     let cls='hold',label='利益未確認';
     if(costReady&&tier===25){cls='pass';label='25% PASS（試算）';pass++;}
-    else if(costReady&&tier===20){label='20%以上25%未満';exception20++;}
-    else if(costReady&&tier===15){label='15%以上20%未満';exception15++;}
+    else if(costReady&&tier===20){label='20%以上25%未満（個別承認対象）';exception20++;}
+    else if(costReady&&tier===15){label='15%以上20%未満（個別承認対象）';exception15++;}
     else if(costReady&&tier===null){cls='bad';label='利益率15%未満：候補除外';excluded++;}
     else unknown++;
     if(!costReady||x.cjStockVerified!==true)retryVids.push(vid);
@@ -151,7 +151,7 @@ async function run(onlyPending=false){
  }
  statusEl.textContent='完了：'+completed+' / '+vids.length;
  document.getElementById('summary').textContent='内部純利益の試算：25%以上 '+pass+'件 / 20%以上25%未満 '+exception20+'件 / 15%以上20%未満 '+exception15+'件 / 15%未満 '+excluded+'件 / 未確認 '+unknown+'件。別集計：在庫・納期保留 '+stockHold+'件（取得成功行）';
- document.getElementById('decision').textContent='初回ローンチは15%以上で利益条件を満たします。ローンチ後は15%以上20%以下を毎回確認します。20%超は商品条件を満たせば個別確認不要です。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
+ document.getElementById('decision').textContent='25%以上は通常候補です。15%以上25%未満は登録のたびに利用者が商品別に確認し、承認した場合のみ登録できます。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
  inquiry.value=buildFactoryInquiry(successfulRows);inquiryCard.hidden=!inquiry.value;
  retryVids=[...new Set(retryVids)];
  retryBtn.hidden=retryVids.length===0;
