@@ -1,3 +1,4 @@
+import {orderPostcode,orderFreightOptions} from '../lib/cj-order-freight.js';
 import { redisConnection } from '../lib/redis-connection.js';
 import crypto from 'crypto';
 import {verifyOrderStock} from '../lib/cj-order-stock-preflight.js';
@@ -103,6 +104,8 @@ export default async function handler(req,res){
     const countryCode=str(addr.country_code,2).toUpperCase();
     if(countryCode!==allowedDestination)return res.status(422).json({ok:false,needsReview:true,error:'Shipping destination is outside the approved fulfillment country'});
     if(!countryCode||!addr.city||!addr.address1||!addr.name)return res.status(422).json({ok:false,error:'Shipping address incomplete; order requires review'});
+    const zip=orderPostcode(countryCode,addr.zip);
+    if(!zip)return res.status(422).json({ok:false,needsReview:true,orderCreated:false,error:'配送先の郵便番号を確認してください'});
     // Require explicit CJ variant identifiers; a merchant SKU is not a CJ VID.
     if(lines.some(x=>!/^[A-Za-z0-9_-]{6,100}$/.test(String(x.sku||''))))
       return res.status(422).json({ok:false,error:'CJ variant identifiers must be validated before ordering'});
@@ -131,14 +134,10 @@ export default async function handler(req,res){
     const stock=await verifyOrderStock(products,{base:BASE,headers});
     if(!stock.ok)return res.status(stock.reason==='stock-unverified'?503:422).json({ok:false,needsReview:true,stockReason:stock.reason,orderCreated:false,error:'CJ inventory unavailable or insufficient'});
     if(!stock.immediateEligible)return res.status(409).json({ok:false,needsReview:true,requiresFactoryReplenishment:true,dispatchPlanningWindow:{minBusinessDays:3,maxBusinessDays:7,guaranteed:false},stockRows:stock.rows,orderCreated:false,error:'Factory replenishment required; sandbox dispatch held'});
-    const freight=await fetch(BASE+'/logistic/freightCalculate',{method:'POST',headers,body:JSON.stringify({startCountryCode:'CN',endCountryCode:countryCode,products:products.map(x=>({quantity:x.quantity,vid:x.vid}))})});
+    const freight=await fetch(BASE+'/logistic/freightCalculate',{method:'POST',headers,body:JSON.stringify({startCountryCode:'CN',endCountryCode:countryCode,zip,products:products.map(x=>({quantity:x.quantity,vid:x.vid}))}),signal:AbortSignal.timeout(10000)});
     const fq=await freight.json();
     if(!freight.ok||fq.result!==true)throw Error(fq.message||'CJ freight quote failed');
-    const opts=(Array.isArray(fq.data)?fq.data:[]).filter(x=>x&&typeof x==='object').map(x=>{
-      const raw=x.totalPostageFee??x.logisticPrice;
-      const currency=String(x.currency||x.currencyCode||x.priceCurrency||'').trim().toUpperCase();
-      return {name:str(x.logisticName,50),usd:raw===undefined||raw===null||typeof raw==='boolean'||String(raw).trim()===''?NaN:Number(raw),days:str(x.logisticAging,50),currencyCompatible:!currency||currency==='USD'};
-    }).filter(x=>x.currencyCompatible&&x.name&&Number.isFinite(x.usd)&&x.usd>=0).sort((a,b)=>a.usd-b.usd);
+    const opts=orderFreightOptions(fq.data);
     if(!opts.length)throw Error('CJ配送方法が見つかりません');
     // Shipping cost is USD; never compare it against an unconverted Shopify total.
     const maxFreightUsd=Number(process.env.CJ_MAX_FREIGHT_USD);
@@ -147,7 +146,7 @@ export default async function handler(req,res){
     if(chosen.usd>maxFreightUsd)return res.status(422).json({ok:false,error:'CJ freight exceeds configured USD limit; manual review required'});
     const body={
       orderNumber:'SHOP-'+str(order.id,40),
-      shippingZip:str(addr.zip,20),
+      shippingZip:zip,
       shippingCountry:str(addr.country,50)||countryCode,
       shippingCountryCode:countryCode,
       shippingProvince:str(addr.province,50)||'-',

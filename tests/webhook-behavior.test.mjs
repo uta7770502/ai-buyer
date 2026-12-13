@@ -138,6 +138,7 @@ test('sandbox order is created once and duplicate delivery is skipped',async()=>
       assert.equal(target.split('?')[1],'vid=CJVARIANT123');
       return json({result:true,data:[{vid:'CJVARIANT123',countryCode:'CN',cjInventoryNum:10,factoryInventoryNum:0,totalInventoryNum:10}]});
     }
+    if(target.includes('freightCalculate'))assert.equal(JSON.parse(options.body).zip,'1000001');
     if(target.includes('freightCalculate'))return json({result:true,data:[{logisticName:'Test Shipping',totalPostageFee:5}]});
     if(target==='https://redis.test/'){
       const [cmd,key,value,flag]=JSON.parse(options.body);
