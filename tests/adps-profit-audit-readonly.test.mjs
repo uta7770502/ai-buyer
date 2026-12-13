@@ -166,3 +166,33 @@ test('both audit screens distinguish missing rates from countries outside an act
  assert.match(html,/marketDeliveryLines\(stages.marketDeliveryConfiguration\)/);
  assert.match(html,/marketDeliveryLines\(j.marketDeliveryCoverage\)/);
 });
+
+import {partitionDrafts,candidateIdentity} from '../lib/cj-review-catalog.js';
+const sample=(id,sku,price)=>({id,title:'Draft',status:'DRAFT',vendor:'ODDLY',tags:[],
+ variants:{pageInfo:{hasNextPage:false},nodes:[{sku,price}]}});
+const listed=sample('a','1234567890123456789','1900');
+const held={...sample('b',null,'0'),tags:['販売審査中'],candidate:{value:'CJGY123456'}};
+test('separate only explicit review drafts and never treat a missing SKU as a complete catalog',()=>{
+ const {pending,ready}=partitionDrafts([listed,held]);
+ assert.deepEqual(ready,[listed]);
+ assert.deepEqual(pending,[{id:'b',title:'Draft',supplierSku:'CJGY123456'}]);
+ for(const bad of [{...held,tags:[]},{...held,candidate:null},{...held,status:'ACTIVE'},
+     {...held,variants:sample('c',null,'100').variants},{...held,variants:{nodes:[]}},
+     {...held,candidate:{value:'../bad'}}])assert.equal(partitionDrafts([listed,bad]),null);
+ assert.equal(partitionDrafts([listed,listed]),null);
+ assert.equal(partitionDrafts([held,held]),null);
+ assert.match(source,/catalogComplete:false,partialAudit:true/);
+});
+test('preview resolves a unique exact supplier SKU, preserving large string IDs and rejecting duplicates',async()=>{
+ const {ready,pending}=partitionDrafts([listed,held]);
+ const entry={variantSku:'CJGY123456',variantKey:'Blue',vid:'1234567890123456790'};
+ const lookup=data=>candidateIdentity(pending[0],ready,{base:'https://mock.invalid',headers:{},fetcher:async(url,opts)=>{
+  assert.equal(url.pathname,'/product/variant/query');
+  assert.equal(url.searchParams.get('variantSku'),entry.variantSku);
+  assert.equal(opts.method,undefined);
+  return {ok:true,json:async()=>({result:true,data})};
+ }});
+ assert.deepEqual(await lookup([entry]),{vid:entry.vid,option:'Blue'});
+ for(const rows of [[],null,[entry,entry],[{...entry,variantSku:'CJGY123457'}],[{...entry,vid:Number(entry.vid)}],
+    [{...entry,vid:listed.variants.nodes[0].sku}],[entry,{...entry,variantSku:'CJGY123457'}]])assert.equal(await lookup(rows),null);
+});
