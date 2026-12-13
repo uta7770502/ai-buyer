@@ -28,7 +28,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <table><thead><tr><th>商品／SKU</th><th>内部純利益の試算判定</th><th>在庫判定</th><th>中国発送の在庫（CJ倉庫／工場）</th><th>売価</th><th>原価</th><th>送料・CJ輸送目安（発送後）</th><th>試算純利益率</th><th>現売価での販売目標</th><th>目標利益率別の最低売価（30% / 25% / 20%）</th><th>現売価での仕入原価上限（30% / 25% / 20%）</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
 <div class="card" id="factoryInquiryCard" hidden><b>工場取り寄せ・補充納期の確認</b><p class="muted">利益率15%以上の取り寄せ候補を保持します。発送準備3〜7営業日は店舗の運用目安で、CJのSKU別保証ではありません。例外・遅延時のみ必要に応じて問い合わせ文を使用してください。</p><textarea id="factoryInquiry" readonly rows="10" style="box-sizing:border-box;width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px"></textarea><button class="secondary" type="button" id="copyFactoryInquiry">問い合わせ文をコピー</button><p class="muted" id="factoryCopyStatus" role="status"></p><a href="https://chat.cjdropshipping.com/" target="_blank" rel="noopener noreferrer">CJサポートを開く</a></div>
-<div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">現在の下書き全件のCJ在庫とShopifyロケーション別在庫を再取得し、成功時のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
+<div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">審査中で正式SKUのない商品は保留し、残りのCJ在庫とShopifyロケーション別在庫を照合します。全件の確認に成功した場合のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
 <div class="card"><b>承認済み2商品の在庫同期試験（再更新禁止）</b><p class="muted">猫の肉球デザイン マグカップ・犬用 ボールおもちゃのみ。確認済み在庫の再書き込みは禁止されています。現在の在庫照合は上の読み取り専用監査を使用してください。工場在庫・公開・決済・注文は対象外です。</p><button class="secondary" type="button" id="stockTrial">再更新禁止の確認</button><pre id="stockTrialResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
 <div class="card muted">「25% PASS」は内部純利益の試算結果です。通常の採用基準は25%以上です。15%以上25%未満は登録のたびに利用者が判断します。実決済手数料は販売後に別監査で照合します。</div>
 <script src="/draft-margin-label.js"></script>
@@ -210,7 +210,7 @@ async function runStockAndReady(){
  setBusy(true);stockReadyResult.textContent='現在の全下書き商品を読み取り専用で確認中…';
  const lines=[];
  try{
-  const response=await fetch('/api/cj-stock-sync',{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(60000)});
+  const response=await fetch('/api/cj-stock-sync?reviewMode=1',{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(60000)});
   const data=await response.json();
   if(response.status===401||response.status===403){try{sessionStorage.removeItem('aiBuyerAdminKey')}catch{}authStatus.textContent='管理者認証に失敗しました。';}
   lines.push('在庫監査 HTTP '+response.status);
@@ -221,6 +221,13 @@ async function runStockAndReady(){
    for(const row of data.rows){
     lines.push(String(row.title||row.vid||'商品')+'：'+(row.ok===true?'中国倉庫 '+String(row.chinaWarehouseStock??'未確認')+' / 中国工場 '+String(row.chinaFactoryStock??'未確認')+' / 全地域のCJ倉庫 '+String(row.cjStock??'未確認')+' / Shopify '+String(row.shopifyStock??'未確認'):String(row.reason||'未確認')));
    }
+  }
+  if(data.partialAudit===true){
+   const verified=data.rows.filter(row=>row.ok===true).length;
+   lines.push('部分監査：在庫取得 '+verified+' / '+data.rows.length+'件。正式SKU未設定 '+data.held.length+'件');
+   for(const item of data.held)lines.push('保留：'+item.title+'（'+item.supplierSku+'）');
+   lines.push('正式SKUと売価を確定後に全件を再監査してください。同期計画と公開前チェックは保留です。');
+   return;
   }
   const complete=response.ok&&data.ok===true&&data.readOnly===true&&data.allVerified===true&&Number.isSafeInteger(data.variants)&&data.variants>0&&Array.isArray(data.rows)&&data.rows.length===data.variants&&data.syncPlan?.ready===true&&data.syncPlan?.writeLocked===true&&data.syncPlan?.mutationPerformed===false&&typeof data.stockEvidence==='string';
   if(!complete){lines.push('在庫監査保留：'+String(data.diagnosticCode||data.code||data.error||'全件の確認証跡がありません'));return;}

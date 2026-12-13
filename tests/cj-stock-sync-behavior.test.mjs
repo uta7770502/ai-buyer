@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import handler,{verifyStockReadback,verifyStockWritePlan,executeStockWritePlan} from '../lib/routes/cj-shopify-stock-sync.js';
 import {verifyStockEvidence} from '../lib/stock-audit-evidence.js';
 
-async function run(t,{multiCountry=false,failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
-  const env={AI_BUYER_ADMIN_KEY:'test-key',CJ_SHOPIFY_STOCK_SYNC_ENABLED:'true',CJ_ACCESS_TOKEN:'test-cj',SHOPIFY_ALLOWED_SHOP_DOMAIN:trial?'jhw0b5-1k.myshopify.com':'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'test-shopify',VERCEL_ENV:trialEnv,KV_REST_API_URL:'https://stock-test.invalid',KV_REST_API_TOKEN:'test-redis',UPSTASH_REDIS_REST_URL:'https://production-not-used.invalid',UPSTASH_REDIS_REST_TOKEN:'not-used',VERCEL_GIT_COMMIT_REF:'safety-gate-20261024',SHOPIFY_TOKEN_ENCRYPTION_KEY:'ab'.repeat(32)};
+async function run(t,{review=false,untagged=false,collision=false,multiCountry=false,failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
+  const env={AI_BUYER_ADMIN_KEY:'test-key',CJ_SHOPIFY_STOCK_SYNC_ENABLED:'true',CJ_ACCESS_TOKEN:'test-cj',SHOPIFY_ALLOWED_SHOP_DOMAIN:trial||review?'jhw0b5-1k.myshopify.com':'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'test-shopify',VERCEL_ENV:trialEnv,KV_REST_API_URL:'https://stock-test.invalid',KV_REST_API_TOKEN:'test-redis',UPSTASH_REDIS_REST_URL:'https://production-not-used.invalid',UPSTASH_REDIS_REST_TOKEN:'not-used',VERCEL_GIT_COMMIT_REF:'safety-gate-20261024',SHOPIFY_TOKEN_ENCRYPTION_KEY:'ab'.repeat(32)};
   for(const [k,v] of Object.entries(env)){const old=process.env[k];process.env[k]=v;t.after(()=>old===undefined?delete process.env[k]:process.env[k]=old);}
   t.mock.method(globalThis,'setTimeout',fn=>{fn();return 0;});
   const events=[];let input;
@@ -54,12 +54,24 @@ async function run(t,{multiCountry=false,failure=false,throws=false,transient=fa
       const entries=[['15441910399224','1416372414316679168','69763196354808'],['15441910431992','2408310600381614000',trialWrongTarget?'999':'69763196387576']];
       return reply({data:{products:{pageInfo:{hasNextPage:false},nodes:entries.map(([product,sku,item])=>({id:'gid://shopify/Product/'+product,title:'Test draft',status:'DRAFT',vendor:'ODDLY',variants:{pageInfo:{hasNextPage:false},nodes:[{id:'v'+item,sku,inventoryPolicy:'DENY',inventoryItem:{id:'gid://shopify/InventoryItem/'+item,tracked:true,inventoryLevels:{pageInfo:{hasNextPage:false},nodes:[{location:{id:'gid://shopify/Location/95718932728'},quantities:[{name:'available',quantity:matched?5:0}]}]}}}]}}))}}});
     }
+    if(review){
+      assert.match(body.query,/candidate_supplier_sku/);
+      const nodes=Array.from({length:11},(_,i)=>({
+        id:'p'+i,title:'Draft '+i,status:'DRAFT',vendor:'ODDLY',tags:untagged?[]:['販売審査中'],
+        candidate:{value:'CJTEST'+i},variants:{pageInfo:{hasNextPage:false},nodes:[{
+          id:'v'+i,sku:i<8?'142105742165633024'+i:null,price:i<8?'2000':'0',inventoryPolicy:'DENY',
+          inventoryItem:{tracked:true,id:'gid://shopify/InventoryItem/'+(collision&&i===10?1:i+1),inventoryLevels:{
+            pageInfo:{hasNextPage:false},nodes:[{location:{id:'gid://shopify/Location/1'},quantities:[{name:'available',quantity:0}]}]}}
+        }]}
+      }));
+      return reply({data:{products:{pageInfo:{hasNextPage:false},nodes}}});
+    }
     // ADPS's inventory scope can read location IDs without read_locations.
     assert.doesNotMatch(body.query,/location\s*\{[^}]*\bname\b/);
     return reply({data:{products:{pageInfo:{hasNextPage:false},nodes:[{id:'p1',title:'test',status:'DRAFT',vendor:'ODDLY',variants:{pageInfo:{hasNextPage:false},nodes:(empty?[]:[1,2]).map(n=>({id:'v'+n,sku:'142105742165633024'+(duplicateSku?1:n),inventoryPolicy:'DENY',inventoryItem:{...(n===2&&tracking==='missing'?{}:{tracked:n===2&&tracking==='disabled'?false:true}),id:'gid://shopify/InventoryItem/'+(duplicateItem?1:n),inventoryLevels:{pageInfo:{hasNextPage:false},nodes:[{location:{id:'gid://shopify/Location/1'},quantities:[{name:'available',quantity:0}]}]}}}))}}]}}});
   });
   const res={setHeader(){},status(n){this.code=n;return this;},json(body){this.body=body;return this;}};
-  await handler({method:trial?(statusOnly?'GET':'POST'):dry?'GET':'POST',query:trial?{trial:'approved-two-drafts'}:{apply:'true'},body:trial?{confirm:trialConfirm}:undefined,headers:{authorization:'Bearer test-key'}},res);
+  await handler({method:trial?(statusOnly?'GET':'POST'):dry?'GET':'POST',query:review?(dry?{reviewMode:'1'}:{reviewMode:'1',apply:'true'}):trial?{trial:'approved-two-drafts'}:{apply:'true'},body:trial?{confirm:trialConfirm}:undefined,headers:{authorization:'Bearer test-key'}},res);
   return {res,events,input};
 }
 test('apply is fail-closed before Shopify or CJ requests, including supplier failure scenarios',async t=>{
@@ -242,3 +254,22 @@ test('read-only trial status blocks changed readback',async t=>{
  const {res,events}=await run(t,{trial:true,statusOnly:true,matched:true,readbackChanged:true});
  assert.equal(res.code,409);assert.equal(res.body.mutationPerformed,false);assert.ok(!events.includes('journal'));assert.ok(!events.includes('write'));
 });
+
+test('preview separates 3 review drafts from 8 stock lookups without issuing evidence',async t=>{
+ const {res,events}=await run(t,{review:true,dry:true});
+ assert.equal(res.code,200);
+ assert.equal(res.body.held.length,3);
+ assert.equal(events.filter(x=>x==='cj').length,8);
+ assert.equal(res.body.rows.filter(x=>x.ok).length,8);
+ assert.equal(res.body.syncPlan.ready,false);
+ assert.equal(res.body.stockEvidence,null);
+ assert.equal(res.body.allVerified,false);
+ assert.equal(events.includes('write'),false);
+});
+for(const opts of [{untagged:true},{collision:true},{dry:false},{trialEnv:'production'}]){
+ test('reject unsafe review '+JSON.stringify(opts),async t=>{
+  const {res,events}=await run(t,{review:true,dry:true,...opts});
+  assert.equal(res.code,409);
+  assert.ok(!events.includes('cj')&&!events.includes('write'));
+ });
+}
