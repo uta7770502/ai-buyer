@@ -23,7 +23,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 </div>
 <div class="card"><label for="batchAdminKey"><b>管理者キー</b></label><input id="batchAdminKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="管理者キーを入力"><div id="authStatus" class="muted" role="status" aria-live="polite">この画面で認証できます。キーは監査時の認証にのみ使用します。</div><button class="secondary" type="button" id="clearKey">キーを消去</button><button type="button" id="run" style="margin-top:12px">現在の下書き商品を順番に監査</button><button class="secondary" type="button" id="retry" hidden>未確認商品だけ再監査</button><div id="scopeStatus" class="muted" role="status" style="margin-top:8px"></div></div>
 <div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px"></div></div>
-<p class="muted">商品監査表は左右にスクロールすると、送料・利益率・最低売価まで確認できます。</p>
+<p class="muted">中国から東京（100-0001）へ1個発送する参考試算です。購入者から受け取る送料は含みません。追跡可否と追加料金は別途確認してください。商品監査表は左右にスクロールすると、送料・利益率・最低売価まで確認できます。</p>
 <div class="card audit-table-scroll" role="region" aria-label="商品監査結果（横スクロール）" tabindex="0">
 <table><thead><tr><th>商品／SKU</th><th>内部純利益の試算判定</th><th>在庫判定</th><th>中国発送の在庫（CJ倉庫／工場）</th><th>売価</th><th>原価</th><th>送料・CJ輸送目安（発送後）</th><th>試算純利益率</th><th>現売価での販売目標</th><th>目標利益率別の最低売価（30% / 25% / 20%）</th><th>現売価での仕入原価上限（30% / 25% / 20%）</th></tr></thead><tbody id="rows"></tbody></table>
 </div>
@@ -100,6 +100,7 @@ async function run(onlyPending=false){
   statusEl.textContent=(completed+1)+' / '+vids.length+' を監査中…';
   try{
    const qs=new URLSearchParams({vid});
+   qs.set('destination','tokyo-reference');
    const controller=new AbortController();
    const timeout=setTimeout(()=>controller.abort(),60000);
    let r,j;
@@ -129,6 +130,10 @@ async function run(onlyPending=false){
     else if(costReady&&tier===null){cls='bad';label='利益率15%未満：候補除外';excluded++;}
     else unknown++;
     if(!costReady||x.cjStockVerified!==true)retryVids.push(vid);
+    if(costReady&&x.freightReferenceZip==='1000001'&&Number.isSafeInteger(x.marginBuffer25Jpy)){
+     const buffer=x.marginBuffer25Jpy;
+     label+=' / 25%までの'+(buffer<0?'不足額':'余裕額')+yen(Math.abs(buffer));
+    }
     const stockLabel=stockOk?'CJ倉庫在庫あり':x.cjStockVerified===true&&x.stockCandidateEligible===true&&x.requiresFactoryReplenishment===true?'工場取り寄せ候補・発送準備3〜7営業日目安':x.cjStockVerified===true?'在庫不足':'在庫未確認';
     if(!stockOk)stockHold++;
     const p=x.requiredSalePriceByMargin||{};

@@ -95,3 +95,19 @@ test('saved Japan method uses its own current variant quote',()=>{
  assert.equal(quoteForSavedJapanMethod(raw,vid,options,{...variant,variantHeight:null}).measurementsMatch,undefined);
  assert.equal(quoteForSavedJapanMethod('invalid',vid,options),null);
 });
+
+import {japanFreightRequest,marginBufferJpy} from '../lib/routes/preview-profit-audit.js';
+test('Tokyo freight scenario only uses the reference postcode and one exact VID',()=>{
+ const vid='1641339380621119488';
+ const base={startCountryCode:'CN',endCountryCode:'JP',products:[{quantity:1,vid}]};
+ assert.deepEqual(japanFreightRequest(vid,true),{...base,zip:'1000001'});
+ for(const input of [undefined,false,'1234567'])assert.deepEqual(japanFreightRequest(vid,input),base);
+ assert.ok(route.includes('JSON.stringify(japanFreightRequest(vid,tokyoReference))'));
+});
+test('25% cost buffer uses whole yen, including a shortfall or an unverified result',()=>{
+ assert.equal(marginBufferJpy(2100,528),3);
+ assert.equal(marginBufferJpy(2100,525),0);
+ assert.equal(marginBufferJpy(2101,525),-1);
+ assert.equal(marginBufferJpy(2400,573),-27);
+ for(const p of [null,undefined,NaN,1.1])assert.equal(marginBufferJpy(2100,p),null);
+});
