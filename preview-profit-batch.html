@@ -22,7 +22,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <div id="status" class="muted" style="margin-top:8px">開始前</div>
 </div>
 <div class="card"><label for="batchAdminKey"><b>管理者キー</b></label><input id="batchAdminKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="管理者キーを入力"><div id="authStatus" class="muted" role="status" aria-live="polite">この画面で認証できます。キーは監査時の認証にのみ使用します。</div><button class="secondary" type="button" id="clearKey">キーを消去</button><button type="button" id="run" style="margin-top:12px">現在の下書き商品を順番に監査</button><button class="secondary" type="button" id="reviews">審査中の商品だけ照合（東京への送料・在庫）</button><div id="reviewResults" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></div><button class="secondary" type="button" id="retry" hidden>未確認商品だけ再監査</button><div id="scopeStatus" class="muted" role="status" style="margin-top:8px"></div></div>
-<div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px"></div></div>
+<div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px;white-space:pre-line"></div></div>
 <details class="card" id="deliveryReport" hidden>
 <summary>送料・配送日数・利益の一覧</summary>
 <textarea id="deliveryText" aria-label="配送監査の試算結果" readonly rows="8" style="box-sizing:border-box;width:100%"></textarea>
@@ -182,6 +182,31 @@ function appendSupplierVariant(cell,row,vid){
  if(!parts.length)return;
  cell.append(document.createElement('br'),document.createTextNode('CJ：'+parts.join(' / ')));
 }
+function marginReviewSummary(rows){
+ const ranked=[];
+ const held=[];
+ for(const row of rows){
+  if(row.ok!==true||row.freightReferenceZip!=='1000001'||row.supplierQuoteVerified!==true||
+     row.cjFreightVerified!==true||row.assumptionsReady!==true||row.estimatedMarginTier!==25)continue;
+  const name=String(row.title||row.sku).replace(/[\r\n]+/g,' ');
+  const reasons=Array.isArray(row.reviewHolds)?[...row.reviewHolds]:['審査タグ未確認'];
+  if(row.voltageHold===true&&!reasons.includes('日本100V適合未確認'))reasons.push('日本100V適合未確認');
+  if(row.cjStockVerified!==true)reasons.push('在庫未確認');
+  else if(row.stockCandidateEligible!==true)reasons.push('在庫不足');
+  if(!Number.isSafeInteger(row.marginBuffer25Jpy)||row.marginBuffer25Jpy<0)reasons.push('余裕額未確認');
+  if(reasons.length)held.push(name+'（'+reasons.join('・')+'）');
+  else ranked.push({name,buffer:row.marginBuffer25Jpy});
+ }
+ if(!ranked.length&&!held.length)return '';
+ ranked.sort((a,b)=>a.buffer-b.buffer);
+ const lines=['今回の25%以上の内訳（販売可否は別判定）',
+  '審査タグ・在庫候補基準を通過 '+ranked.length+'件 ／ 保留 '+held.length+'件'];
+ if(ranked.length)lines.push('追加費用の余裕が小さい順（最大3件）',
+  ...ranked.slice(0,3).map(x=>x.name+'　'+x.buffer+'円'),
+  '表示額を超える費用が加わると、試算利益率が25%を下回ります。');
+ if(held.length)lines.push('保留理由',...held);
+ return lines.join('\n')+'\n\n';
+}
 async function run(onlyPending=false,reviewOnly=false){
  if(btn.disabled)return;
  const key=keyInput.value.trim();
@@ -326,7 +351,7 @@ async function run(onlyPending=false,reviewOnly=false){
  }
  statusEl.textContent=(pending.length?'部分監査完了：':'完了：')+completed+' / '+vids.length+(pending.length?'（別途保留 '+pending.length+'件）':'');
  document.getElementById('summary').textContent='内部純利益の試算：25%以上 '+pass+'件 / 20%以上25%未満 '+exception20+'件 / 15%以上20%未満 '+exception15+'件 / 15%未満 '+excluded+'件 / 未確認 '+unknown+'件。別集計：在庫・納期保留 '+stockHold+'件（取得成功行）';
- document.getElementById('decision').textContent='25%以上は通常候補です。15%以上25%未満は登録のたびに利用者が商品別に確認し、承認した場合のみ登録できます。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
+ document.getElementById('decision').textContent=marginReviewSummary(successfulRows)+'25%以上は通常候補です。15%以上25%未満は登録のたびに利用者が商品別に確認し、承認した場合のみ登録できます。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
  reportText.value=deliveryReportText(vids,results,total,pending.length);
  report.hidden=vids.length===0;
  inquiry.value=buildFactoryInquiry(successfulRows);inquiryCard.hidden=!inquiry.value;

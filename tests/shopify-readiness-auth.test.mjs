@@ -207,3 +207,13 @@ test('readiness reconciles actual country fields without claiming product delive
  assert.ok(body.remainingLiveVerification.includes('販売市場に対応する配送設定なし：AU'));
  assert.equal(body.readyForLive,false);
 });
+
+test('flag active express names in Japanese zones only',async()=>{
+ const {summarizeDeliveryCountryConfiguration}=await import('../lib/routes/release-readiness.js');
+ const page=nodes=>({pageInfo:{hasNextPage:false},nodes});
+ for(const [countryCode,name,active,expected] of [['JP','速達',true,true],['JP','Ｅｘｐｒｅｓｓ',true,true],['US','Express',true,false],['JP','速達',false,false],['JP','通常配送',true,false]]){
+  const zone={zone:{countries:[{code:{countryCode,restOfWorld:false}}]},methodDefinitions:page([{name,active}])};
+  const coverage=summarizeDeliveryCountryConfiguration(page([{profileLocationGroups:[{locationGroupZones:page([zone])}]}]));
+  assert.equal(coverage.japanExpressDetected===true,expected);
+ }
+});
