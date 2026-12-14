@@ -165,12 +165,13 @@ async function run(onlyPending=false){
  if(!onlyPending){
   for(const item of pending){
    statusEl.textContent='販売審査中のCJ品番を照合中…';
-   let detail='CJのバリエーションID未確認';
+   let detail=item.pid?'CJ商品ID '+item.pid+' の仕様一覧で品番を一意に確認できません':'CJのバリエーションID未確認';
    try{
     if(completed||item!==pending[0])await sleep(1800);
     const query=new URLSearchParams({catalogOnly:'1',reviewMode:'1',candidateId:item.id});
     const res=await fetch('/api/cj-profit-audit?'+query,{headers,cache:'no-store',signal:AbortSignal.timeout(30000)});
     const data=await res.json();
+    if(!res.ok)detail='CJ照合保留（HTTP '+res.status+'）';
     if(res.ok&&data.ok===true&&data.readOnly===true&&data.publicationApproved===false&&
        data.id===item.id&&data.supplierSku===item.supplierSku&&typeof data.identity?.vid==='string'&&
        /^\d{10,25}$/.test(data.identity.vid)){

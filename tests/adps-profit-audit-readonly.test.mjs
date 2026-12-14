@@ -196,3 +196,21 @@ test('preview resolves a unique exact supplier SKU, preserving large string IDs 
  for(const rows of [[],null,[entry,entry],[{...entry,variantSku:'CJGY123457'}],[{...entry,vid:Number(entry.vid)}],
     [{...entry,vid:listed.variants.nodes[0].sku}],[entry,{...entry,variantSku:'CJGY123457'}]])assert.equal(await lookup(rows),null);
 });
+
+test('review PID selects the CJ product but never substitutes for a verified variant ID',async()=>{
+ const pid='1777181071063396352',supplierSku=held.candidate.value;
+ const split=record=>partitionDrafts([listed,{...held,metafields:{nodes:[
+   {key:'adps_candidate_review',value:JSON.stringify(record)}]}}]);
+ for(const invalid of [{pid,supplierSku:'OTHER'},{pid:Number(pid),supplierSku},{pid:'',supplierSku}])
+   assert.equal(split(invalid),null);
+ const {pending,ready}=split({pid,supplierSku});
+ const entry={pid,variantSku:supplierSku,vid:'9876543210123456789',variantKey:'Set'};
+ const other={...entry,variantSku:'OTHER',vid:'9876543210123456790'};
+ const lookup=data=>candidateIdentity(pending[0],ready,{base:'https://mock.invalid',headers:{},fetcher:async url=>{
+   assert.deepEqual([...url.searchParams],[['pid',pid]]);
+   return {ok:true,json:async()=>({result:true,data})};
+ }});
+ assert.deepEqual(await lookup([other,entry]),{vid:entry.vid,option:'Set'});
+ for(const rows of [[other],[{...entry,pid:'1111111111111111111'}],[entry,entry],[{...entry,vid:listed.variants.nodes[0].sku}]])
+   assert.equal(await lookup(rows),null);
+});
