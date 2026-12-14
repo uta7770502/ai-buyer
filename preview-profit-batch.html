@@ -113,6 +113,49 @@ function buildFactoryInquiry(rows){
 }
 const inquiryCard=document.getElementById('factoryInquiryCard'),inquiry=document.getElementById('factoryInquiry'),copyStatus=document.getElementById('factoryCopyStatus');
 document.getElementById('copyFactoryInquiry').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(inquiry.value);copyStatus.textContent='コピーしました。';}catch{inquiry.focus();inquiry.select();copyStatus.textContent='選択された文章を手動でコピーしてください。';}});
+function extraFreightPlan(row,extra){
+ const {salePriceJpy:sale,finalProfitJpy:profit,paymentFeeRatePercent:rate}=row;
+ if(row.freightReferenceZip!=='1000001'||row.supplierQuoteVerified!==true||row.cjFreightVerified!==true||row.assumptionsReady!==true||
+    !Number.isSafeInteger(extra)||extra<0||extra>10000000||
+    !Number.isSafeInteger(sale)||sale<1||sale>100000000||
+    !Number.isSafeInteger(profit)||profit>sale||profit< -1000000000||
+    !Number.isFinite(rate)||rate<0||rate>=70)return null;
+ const net=profit-extra;
+ const tier=net*100>=25*sale?'通常候補':net*100>=15*sale?'商品別の承認が必要':'強制見送り';
+ // All registered yen allowances stay fixed. Only the percentage fee changes.
+ const fee=price=>Math.ceil(price*rate/100);
+ const meets=price=>net+(price-sale)-(fee(price)-fee(sale))>=Math.ceil(price/4);
+ let price=sale;
+ if(!meets(sale)){
+  let lo=Math.ceil(sale/100),hi=1000000;
+  if(!meets(hi*100))return {net,tier,price:null};
+  while(lo<hi){
+   const mid=Math.floor((lo+hi)/2);
+   if(meets(mid*100))hi=mid;else lo=mid+1;
+  }
+  price=lo*100;
+ }
+ return {net,tier,price};
+}
+function appendExtraFreight(cell,row){
+ if(!extraFreightPlan(row,0))return;
+ const box=document.createElement('details'),heading=document.createElement('summary');
+ heading.textContent='追加送料を試算';
+ const label=document.createElement('label'),field=document.createElement('input'),result=document.createElement('div');
+ label.textContent='見積もりに加算する金額（円） ';
+ field.type='text';field.inputMode='numeric';field.size=8;field.maxLength=8;
+ field.placeholder='例 100';label.appendChild(field);
+ result.setAttribute('aria-live','polite');
+ field.addEventListener('input',()=>{
+  const amount=field.value.trim().normalize('NFKC');
+  const plan=/^[0-9]{1,8}$/.test(amount)?extraFreightPlan(row,Number(amount)):null;
+  result.textContent=!amount?'':!plan?'0〜1,000万円の整数を入力してください':
+   '現売価での利益 '+yen(plan.net)+'（'+(Math.floor(plan.net*10000/row.salePriceJpy)/100)+'%）・'+plan.tier+
+   '。25%確保の売価案 '+(plan.price===null?'算出上限超過':plan.price===row.salePriceJpy?'現状維持':yen(plan.price))+'。';
+ });
+ box.append(heading,label,result,'広告費・返品引当は登録額で固定。値上げ案は100円単位。試算のみで保存・承認・公開は行いません。');
+ cell.appendChild(box);
+}
 function savedMethodLabel(comparison){
  if(!comparison)return '';
  const {method,quote}=comparison;
@@ -225,7 +268,7 @@ async function run(onlyPending=false,reviewOnly=false){
     const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
     const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
     const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認',savedMethodLabel(x.savedMethodComparison)].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
-    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===6)appendExtraFreight(td,x);if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
   }catch(e){
