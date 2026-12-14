@@ -53,3 +53,13 @@ test('China replenishment gap uses local warehouse only and keeps zero Shopify s
  assert.match(text,/あと3点。工場取り寄せ候補/);
  assert.match(text,/あと2点。工場分を含めても5点未満/);
 });
+
+test('China stock covering five is insufficient for higher Shopify quantities',()=>{
+ const render=Function(html.slice(html.indexOf('function chinaStockReview'),html.indexOf('async function runStockAndReady'))+';return chinaStockReview')();
+ const row={ok:true,title:'マグ',inventoryPolicy:'DENY',originCountry:'CN',originTarget:5,chinaWarehouseStock:5,chinaFactoryStock:4,shopifyStock:15,cjStock:50,replenishmentGap:0};
+ const result=render([row,{...row,chinaFactoryStock:10},{...row,shopifyStock:5},{...row,chinaFactoryStock:null}]).join(' ');
+ assert.match(result,/中国倉庫5点未満 0件 .*未確認 1件/);
+ assert.match(result,/上回る商品 2件（うち工場分を含めても不足 1件）/);
+ assert.match(result,/工場分を含めても登録数に6点不足/);
+ assert.match(result,/残り10点は取り寄せ可否/);
+});

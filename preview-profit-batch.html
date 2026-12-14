@@ -372,13 +372,21 @@ function marketDeliveryLines(coverage){
 }
 function chinaStockReview(rows){
  const notes=[];
- let below=0,unknown=0,empty=0;
+ let below=0,unknown=0,empty=0,over=0,short=0;
  for(const row of rows){
   const {chinaWarehouseStock:cn,chinaFactoryStock:factory,shopifyStock:shop}=row||{};
   if(row?.ok!==true||row.originCountry!=='CN'||row.inventoryPolicy!=='DENY'||
      ![cn,factory,shop].every(n=>Number.isSafeInteger(n)&&n>=0)||row.originTarget!==cn||
      row.replenishmentGap!==Math.max(0,5-cn)){unknown++;continue;}
   if(shop===0)empty++;
+  if(shop>cn){
+   over++;
+   const deficit=shop-cn;
+   if(factory<deficit)short++;
+   notes.push(String(row.title||row.vid)+'：Shopify登録数'+shop+'点のうち、中国倉庫でカバーできるのは'+cn+'点。'+
+    (factory<deficit?'工場分を含めても登録数に'+(deficit-factory)+'点不足。販売数の見直しが必要です。':
+     '残り'+deficit+'点は取り寄せ可否と納期の確認が必要です。'));
+  }
   if(cn>=5)continue;
   below++;
   const gap=5-cn;
@@ -387,7 +395,8 @@ function chinaStockReview(rows){
  }
  return ['中国発送の在庫診断（取得対象のみ）',
   '中国倉庫5点未満 '+below+'件 ／ Shopify在庫ゼロ '+empty+'件 ／ 未確認 '+unknown+'件（重複あり）',
-  ...notes,'不足数は基準との差です。工場在庫は即納数に加えず、発注・在庫更新は行いません。'];
+  'Shopify登録数が中国倉庫を上回る商品 '+over+'件（うち工場分を含めても不足 '+short+'件）',
+  ...notes,'5点は候補の基準です。Shopify登録数に対する不足分とは重複するため合算しません。工場在庫は即納数に加えず、発注・在庫更新は行いません。'];
 }
 async function runStockAndReady(){
  if(stockReadyBtn.disabled)return;
