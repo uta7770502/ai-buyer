@@ -14,7 +14,7 @@ test.after(() => { for (const [key,value] of Object.entries(original)) { if(valu
 function order(overrides={}) {
   return {
     id: 123456789, test: true, financial_status: 'paid', total_price: '1500',
-    currency: 'JPY', line_items: [{sku:'ABCDEF123',quantity:1,fulfillable_quantity:1}],
+    currency: 'JPY', shipping_lines:[{title:'通常配送',is_removed:false}],line_items: [{sku:'ABCDEF123',quantity:1,fulfillable_quantity:1}],
     shipping_address: {country_code:'JP',zip:'1000001',city:'Chiyoda',address1:'1-1',name:'Test Customer'},
     ...overrides
   };

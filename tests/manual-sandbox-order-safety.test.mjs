@@ -4,7 +4,7 @@ import handler from '../lib/routes/shopify-sandbox-order.js';
 function setup(t,override={},stored=null,freightOptions=[{logisticName:'Test',totalPostageFee:2}],stockResponse={result:true,data:[{vid:'CJ-VID123',countryCode:'CN',cjInventoryNum:5,factoryInventoryNum:0,totalInventoryNum:5}]}){
  const env={VERCEL_ENV:'test',AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token',CJ_ACCESS_TOKEN:'cj',CJ_SANDBOX_ORDER_ENABLED:'true',UPSTASH_REDIS_REST_URL:'https://redis.invalid',UPSTASH_REDIS_REST_TOKEN:'redis',CJ_MAX_ITEMS_PER_ORDER:'10',CJ_MAX_ORDER_VALUE:'100',CJ_MAX_FREIGHT_USD:'10',CJ_ORDER_LIMIT_CURRENCY:'USD',CJ_ALLOWED_DESTINATION_COUNTRY:'JP'};
  const old={...process.env};Object.assign(process.env,env);t.after(()=>{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)});
- const order={test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'USD'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',zip:'100-0001',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1,unfulfilledQuantity:1,product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY',tags:[]}}}] },...override};
+ const order={id:'gid://shopify/Order/123',shippingLines:{pageInfo:{hasNextPage:false},nodes:[{title:'通常配送',isRemoved:false}]},test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'USD'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',zip:'100-0001',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1,unfulfilledQuantity:1,product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY',tags:[]}}}] },...override};
  let state=stored,creates=0,failSave=false,ambiguous=false;const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   const body=opts.body?JSON.parse(opts.body):[];calls.push({url,body});const response=result=>({ok:true,json:async()=>result});
@@ -122,3 +122,30 @@ for(const bad of [{totalPostageFee:0},{totalPostageFee:[1]},{totalPostageFee:'0x
   assert.ok(!f.calls.some(c=>c.body[0]==='SET'));
  });
 }
+
+for(const [name,shippingLines] of Object.entries({
+ missing:null,
+ express:{nodes:[{title:'速達',isRemoved:false}],pageInfo:{hasNextPage:false}},
+ hidden:{nodes:[{title:'通常配送',isRemoved:false}],pageInfo:{hasNextPage:true}},
+ removed:{nodes:[{title:'通常配送',isRemoved:true}],pageInfo:{hasNextPage:false}},
+ multiple:{nodes:[{title:'通常配送',isRemoved:false},{title:'速達',isRemoved:false}],pageInfo:{hasNextPage:false}}
+})){
+ test('manual JP order holds '+name+' service before Redis and CJ',async t=>{
+  const f=setup(t,{shippingLines});
+  for(const dry of [true,false]){
+   const r=await f.run(dry);
+   assert.equal(r.code,422);
+   assert.equal(r.body.reason,'shipping-service-unverified');
+   assert.equal(r.body.orderCreated,false);
+  }
+  assert.equal(f.calls.length,2);
+  assert.ok(f.calls.every(c=>c.url.includes('graphql.json')&&c.body.query.includes('shippingLines(first:2)')));
+ });
+}
+test('never reserve a different order than the one returned by Shopify',async t=>{
+ const f=setup(t,{id:'gid://shopify/Order/456'});
+ const r=await f.run();
+ assert.equal(r.code,422);
+ assert.match(r.body.error,/注文ID/);
+ assert.equal(f.calls.length,1);
+});

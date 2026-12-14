@@ -1,5 +1,5 @@
 import {orderReviewHold} from '../lib/order-product-review.js';
-import {orderPostcode,orderFreightOptions} from '../lib/cj-order-freight.js';
+import {orderPostcode,orderFreightOptions,standardJapanShipping,shippingReview} from '../lib/cj-order-freight.js';
 import { redisConnection } from '../lib/redis-connection.js';
 import crypto from 'crypto';
 import {verifyOrderStock} from '../lib/cj-order-stock-preflight.js';
@@ -107,6 +107,12 @@ export default async function handler(req,res){
     if(!countryCode||!addr.city||!addr.address1||!addr.name)return res.status(422).json({ok:false,error:'Shipping address incomplete; order requires review'});
     const zip=orderPostcode(countryCode,addr.zip);
     if(!zip)return res.status(422).json({ok:false,needsReview:true,orderCreated:false,error:'配送先の郵便番号を確認してください'});
+    if(countryCode==='JP'){
+      const services=Array.isArray(order.shipping_lines)?order.shipping_lines.map(line=>({
+        title:line?.title,code:line?.code,isRemoved:line?.is_removed
+      })):null;
+      if(!standardJapanShipping(services))return res.status(422).json(shippingReview());
+    }
     // Require explicit CJ variant identifiers; a merchant SKU is not a CJ VID.
     if(lines.some(x=>!/^[A-Za-z0-9_-]{6,100}$/.test(String(x.sku||''))))
       return res.status(422).json({ok:false,error:'CJ variant identifiers must be validated before ordering'});
