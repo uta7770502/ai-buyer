@@ -180,7 +180,8 @@ test('duplicate CJ variant IDs block both otherwise-ready drafts',async t=>{
   media:{nodes:[{image:{url:'https://example.com/item.jpg'}}],pageInfo:{hasNextPage:false}},
   metafields:{nodes:[{key:'adps_audience',value:'一般消費者'},{key:'adps_summary',value:'商品要約'},{key:'adps_why',value:'選定理由'},{key:'shipping_price_jpy',value:'500'},{key:'shipping_country',value:'JP'},{key:'return_days',value:'7'},{key:'ad_cost_per_order_jpy',value:'800'},{key:'return_reserve_per_order_jpy',value:'200'}],pageInfo:{hasNextPage:false}}
  });
- t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({data:{products:{nodes:[product(1),product(2)],pageInfo:{hasNextPage:false,endCursor:null}}}})}));
+ const nodes=[product(1),product(2)];
+ t.mock.method(globalThis,'fetch',async()=>({ok:true,json:async()=>({data:{products:{nodes,pageInfo:{hasNextPage:false,endCursor:null}}}})}));
  const response=res();await audit({method:'GET',headers:{authorization:'Bearer admin'}},response);
  assert.equal(response.code,200);
  assert.equal(response.body.readyDrafts,0);
@@ -188,4 +189,13 @@ test('duplicate CJ variant IDs block both otherwise-ready drafts',async t=>{
  assert.equal(response.body.allDraftsReady,false);
  assert.ok(response.body.products.every(p=>p.reasons.includes('CJバリエーションIDが他の商品と重複しています')));
  assert.deepEqual(response.body.issueSummary,[{reason:'CJバリエーションIDが他の商品と重複しています',productCount:2}]);
+
+ // A second variant on a held product must also block its matching draft.
+ nodes[1].variants.nodes.unshift({...nodes[1].variants.nodes[0],sku:'987654321099'});
+ for(const more of [false,true]){
+  nodes[1].variants.pageInfo.hasNextPage=more;
+  const result=res();await audit({method:'GET',headers:{authorization:'Bearer admin'}},result);
+  assert.equal(result.body.readyDrafts,0);
+  assert.ok(result.body.products.every(p=>p.reasons.includes('CJバリエーションIDが他の商品と重複しています')));
+ }
 });

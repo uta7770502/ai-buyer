@@ -393,6 +393,12 @@ async function runStockAndReady(){
   const inventoryConfirmed=!diagnosticOnly&&result.readiness?.variantLevelInventoryVerified===true;
   const coverage=result.productAudit?.launchDraftCoverage;
   if(Number.isSafeInteger(coverage?.ready)&&Number.isSafeInteger(coverage.minimum))lines.push('商品情報合格 '+coverage.ready+'件（目標 '+coverage.minimum+'件）・販売可否は別判定');
+  const audit=result.productAudit;
+  if(Number.isSafeInteger(coverage?.missing)&&coverage.missing>0)lines.push('商品情報の目標まであと'+coverage.missing+'件');
+  if(Number.isSafeInteger(audit?.blockedDrafts)&&audit.blockedDrafts>0){
+   lines.push('下書きの保留 '+audit.blockedDrafts+'件。目標件数を満たしても、保留中の下書きが残ると全件監査は完了しません。');
+   if(audit.blockedDrafts>20)lines.push('保留理由は最大20件まで表示します。');
+  }
   lines.push('実在庫証跡：'+(inventoryConfirmed?'確認済み':'未確認'));
   const stages=result.verificationStages;
   if(stages&&typeof stages==='object'){

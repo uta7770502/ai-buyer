@@ -3,11 +3,11 @@ import assert from 'node:assert/strict';
 import fs from 'node:fs';
 const html=fs.readFileSync(new URL('../preview-profit-batch.html',import.meta.url),'utf8');
 const partial={partialAudit:true,mode:'dry-run',code:'REVIEW_DRAFTS_PENDING',readOnly:true,publicationApproved:false,stockEvidence:null,syncPlan:{ready:false,writeLocked:true,mutationPerformed:false},held:[{title:'未設定',supplierSku:'CJTEST'}],rows:[{title:'マグ',ok:true,chinaWarehouseStock:0,shopifyStock:15}]};
-async function exercise(stock){
+async function exercise(stock,productAudit={launchDraftCoverage:{ready:10,minimum:10}}){
  const calls=[],out={};
  const fetch=async(url,opt)=>{
   calls.push([url,opt.body]);
-  return {ok:true,status:200,json:async()=>calls.length===1?stock:{ok:true,safetyContract:'prelaunch-read-only-v1',readyToFinalManualStep:true,readiness:{variantLevelInventoryVerified:true},productAudit:{launchDraftCoverage:{ready:10,minimum:10}},verificationStages:{supplierInventoryReadOnly:{verified:true},policyRetrieval:{verified:true}}}};
+  return {ok:true,status:200,json:async()=>calls.length===1?stock:{ok:true,safetyContract:'prelaunch-read-only-v1',readyToFinalManualStep:true,readiness:{variantLevelInventoryVerified:true},productAudit,verificationStages:{supplierInventoryReadOnly:{verified:true},policyRetrieval:{verified:true}}}};
  };
  const run=Function('fetch','stockReadyResult','stockReadyBtn','keyInput','setBusy',html.slice(html.indexOf('function marketDeliveryLines'),html.indexOf('async function runAuthOnly'))+';return runStockAndReady')(fetch,out,{}, {value:'fixture'},()=>{});
  await run();
@@ -31,5 +31,15 @@ test('safety flags prevent a draft counting towards the launch minimum',()=>{
  const assess=Function(src.slice(src.indexOf('const jp='),src.indexOf('export default'))+';return assess')();
  const p={status:'DRAFT',vendor:'ODDLY',title:'ブラシ',description:'日本へのお届けは、発送後6〜12日が目安です。',variants:{nodes:[{price:'4400',sku:'1657322876615274496',inventoryPolicy:'DENY',inventoryItem:{tracked:true}}]},media:{nodes:[{image:{url:'photo'}}]},metafields:{nodes:Object.entries({adps_audience:'犬',adps_summary:'概要',adps_why:'選定',shipping_country:'JP',shipping_price_jpy:'1229',return_days:'7',ad_cost_per_order_jpy:'440',return_reserve_per_order_jpy:'220'}).map(([key,value])=>({key,value}))}};
  assert.equal(assess({...p,tags:[]}).ready,true);
+ for(const tags of [undefined,null,'OK',[null],[' '],[' 日本１００Ｖ適合未確認 ']])assert.equal(assess({...p,tags}).ready,false);
  for(const tag of ['要安全確認','日本100V適合未確認','販売審査中','大型送料要確認'])assert.equal(assess({...p,tags:[tag]}).ready,false);
+});
+
+test('minimum product count and all-draft holds are reported separately',async()=>{
+ for(const ready of [7,10]){
+  const {text}=await exercise(partial,{launchDraftCoverage:{ready,minimum:10,missing:10-ready},blockedDrafts:12-ready});
+  assert.ok(text.includes('下書きの保留 '+(12-ready)+'件'));
+  assert.equal(text.includes('目標まであと3件'),ready===7);
+  assert.doesNotMatch(text,/READY/);
+ }
 });
