@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import handler,{verifyStockReadback,verifyStockWritePlan,executeStockWritePlan} from '../lib/routes/cj-shopify-stock-sync.js';
 import {verifyStockEvidence} from '../lib/stock-audit-evidence.js';
 
-async function run(t,{review=false,untagged=false,collision=false,multiCountry=false,failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
+async function run(t,{review=false,completeReview=false,untagged=false,collision=false,multiCountry=false,failure=false,throws=false,transient=false,mutation='ok',dry=false,duplicateSku=false,duplicateItem=false,empty=false,tracking='enabled',readbackChanged=false,readbackFailure=false,trial=false,trialLock='OK',trialConfirm='ODDLY_TWO_DRAFT_STOCK_TRIAL',trialWrongTarget=false,trialEnv='preview',matched=false,journal='verified',statusOnly=false}={}){
   const env={AI_BUYER_ADMIN_KEY:'test-key',CJ_SHOPIFY_STOCK_SYNC_ENABLED:'true',CJ_ACCESS_TOKEN:'test-cj',SHOPIFY_ALLOWED_SHOP_DOMAIN:trial||review?'jhw0b5-1k.myshopify.com':'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'test-shopify',VERCEL_ENV:trialEnv,KV_REST_API_URL:'https://stock-test.invalid',KV_REST_API_TOKEN:'test-redis',UPSTASH_REDIS_REST_URL:'https://production-not-used.invalid',UPSTASH_REDIS_REST_TOKEN:'not-used',VERCEL_GIT_COMMIT_REF:'safety-gate-20261024',SHOPIFY_TOKEN_ENCRYPTION_KEY:'ab'.repeat(32)};
   for(const [k,v] of Object.entries(env)){const old=process.env[k];process.env[k]=v;t.after(()=>old===undefined?delete process.env[k]:process.env[k]=old);}
   t.mock.method(globalThis,'setTimeout',fn=>{fn();return 0;});
@@ -56,7 +56,7 @@ async function run(t,{review=false,untagged=false,collision=false,multiCountry=f
     }
     if(review){
       assert.match(body.query,/candidate_supplier_sku/);
-      const nodes=Array.from({length:11},(_,i)=>({
+      const nodes=Array.from({length:completeReview?8:11},(_,i)=>({
         id:'p'+i,title:'Draft '+i,status:'DRAFT',vendor:'ODDLY',tags:untagged?[]:['販売審査中'],
         candidate:{value:'CJTEST'+i},variants:{pageInfo:{hasNextPage:false},nodes:[{
           id:'v'+i,sku:i<8?'142105742165633024'+i:null,price:i<8?'2000':'0',inventoryPolicy:'DENY',
@@ -273,3 +273,26 @@ for(const opts of [{untagged:true},{collision:true},{dry:false},{trialEnv:'produ
   assert.ok(!events.includes('cj')&&!events.includes('write'));
  });
 }
+
+test('China review does not count stock in other countries as available in Japan',async t=>{
+ const {res,events}=await run(t,{review:true,dry:true,multiCountry:true});
+ assert.equal(res.body.inSync,8);
+ assert.equal(res.body.factoryReplenishment,8);
+ assert.ok(res.body.rows.every(r=>r.originTarget===0&&r.replenishmentGap===5&&r.cjStock===14));
+ assert.equal(res.body.stockEvidence,null);
+ assert.ok(!events.includes('write'));
+});
+for(const multiCountry of [true,false])test('complete CN plan never falls back to worldwide stock '+multiCountry,async t=>{
+ const {res,events}=await run(t,{review:true,completeReview:true,dry:true,multiCountry});
+ assert.equal(res.code,200);
+ assert.equal(res.body.syncPlan.ready,multiCountry);
+ assert.deepEqual(res.body.syncPlan.quantities,[]);
+ assert.equal(res.body.syncPlan.changeCount,0);
+ assert.equal(res.body.syncPlan.writeLocked,true);
+ if(!multiCountry){
+  assert.equal(res.body.syncPlan.reason,'china-stock-unverified');
+  assert.equal(res.body.stockEvidence,null);
+  assert.equal(res.body.allVerified,false);
+ }
+ assert.ok(!events.includes('write'));
+});

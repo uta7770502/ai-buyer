@@ -370,6 +370,25 @@ function marketDeliveryLines(coverage){
   '配送料の設定があり、有効な販売市場に含まれない国・地域：'+(coverage.configuredRateOutsideActiveMarket.join('、')||'なし')
  ];
 }
+function chinaStockReview(rows){
+ const notes=[];
+ let below=0,unknown=0,empty=0;
+ for(const row of rows){
+  const {chinaWarehouseStock:cn,chinaFactoryStock:factory,shopifyStock:shop}=row||{};
+  if(row?.ok!==true||row.originCountry!=='CN'||row.inventoryPolicy!=='DENY'||
+     ![cn,factory,shop].every(n=>Number.isSafeInteger(n)&&n>=0)||row.originTarget!==cn||
+     row.replenishmentGap!==Math.max(0,5-cn)){unknown++;continue;}
+  if(shop===0)empty++;
+  if(cn>=5)continue;
+  below++;
+  const gap=5-cn;
+  notes.push(String(row.title||row.vid)+'：中国倉庫の基準まであと'+gap+'点。'+
+   (factory>=gap?'工場取り寄せ候補。補充日数・発送可否の確認が必要です。':'工場分を含めても5点未満のため候補外です。'));
+ }
+ return ['中国発送の在庫診断（取得対象のみ）',
+  '中国倉庫5点未満 '+below+'件 ／ Shopify在庫ゼロ '+empty+'件 ／ 未確認 '+unknown+'件（重複あり）',
+  ...notes,'不足数は基準との差です。工場在庫は即納数に加えず、発注・在庫更新は行いません。'];
+}
 async function runStockAndReady(){
  if(stockReadyBtn.disabled)return;
  const key=keyInput.value.trim();
@@ -394,6 +413,9 @@ async function runStockAndReady(){
    if(row.ok!==true||!Number.isSafeInteger(row.shopifyStock)||!Number.isSafeInteger(row.chinaWarehouseStock))continue;
    if(row.shopifyStock>row.chinaWarehouseStock)lines.push('中国発送の在庫差異：'+row.title+' はShopifyが中国倉庫を'+(row.shopifyStock-row.chinaWarehouseStock)+'点上回ります。工場在庫は含みません。');
   }
+  if(response.ok&&data.readOnly===true&&data.mode==='dry-run'&&Array.isArray(data.rows)&&data.rows.length){
+   lines.push(...chinaStockReview(data.rows));
+  }
   const diagnosticOnly=data.partialAudit===true;
   if(diagnosticOnly){
    if(!response.ok||data.code!=='REVIEW_DRAFTS_PENDING'||data.readOnly!==true||
@@ -408,8 +430,8 @@ async function runStockAndReady(){
    lines.push('同期計画と公開判定は保留です。商品情報・配送設定・注文照合などを読み取り専用で診断します。');
   }else{
   const complete=response.ok&&data.ok===true&&data.readOnly===true&&data.allVerified===true&&Number.isSafeInteger(data.variants)&&data.variants>0&&Array.isArray(data.rows)&&data.rows.length===data.variants&&data.syncPlan?.ready===true&&data.syncPlan?.writeLocked===true&&data.syncPlan?.mutationPerformed===false&&typeof data.stockEvidence==='string';
-  if(!complete){lines.push('在庫監査保留：'+String(data.diagnosticCode||data.code||data.error||'全件の確認証跡がありません'));return;}
-  lines.push('同期計画：'+data.syncPlan.changeCount+'件の変更予定（書き込みなし）');
+  if(!complete){lines.push('在庫監査保留：'+String(data.diagnosticCode||data.code||data.error||(data.syncPlan?.reason==='china-stock-unverified'?'中国倉庫の在庫を確認できません':'全件の確認証跡がありません')));return;}
+  lines.push('中国倉庫とShopifyの数量差：'+data.syncPlan.changeCount+'件（書き込みなし）');
   }
   stockReadyResult.textContent=lines.join('\n')+'\n公開前の残項目を確認中…';
   const rr=await fetch('/api/prelaunch-one-action',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(diagnosticOnly?{}:{stockEvidence:data.stockEvidence}),cache:'no-store',signal:AbortSignal.timeout(60000)});

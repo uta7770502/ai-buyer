@@ -57,7 +57,9 @@ test('stock sync refuses ambiguous or missing Shopify inventory locations',()=>{
 test('inventory writes use compare-and-swap protection and stay on available quantity',()=>{
   assert.match(source,/name:'available'/);
   assert.match(source,/changeFromQuantity:current/);
-  assert.match(source,/quantity:stock\.total/);
+  assert.match(source,/const target=review\?availability\.shopifyAvailable:stock\.total/);
+  assert.match(source,/target!==null&&current!==target/);
+  assert.match(source,/quantity:target,/);
   assert.match(source,/inventorySetQuantities/);
 });
 

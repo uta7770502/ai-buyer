@@ -43,3 +43,13 @@ test('minimum product count and all-draft holds are reported separately',async()
   assert.doesNotMatch(text,/READY/);
  }
 });
+
+test('China replenishment gap uses local warehouse only and keeps zero Shopify stock separate',()=>{
+ const render=Function(html.slice(html.indexOf('function chinaStockReview'),html.indexOf('async function runStockAndReady'))+';return chinaStockReview')();
+ const row=(cn,shop,factory)=>({ok:true,title:'商品',inventoryPolicy:'DENY',originCountry:'CN',originTarget:cn,chinaWarehouseStock:cn,chinaFactoryStock:factory,shopifyStock:shop,cjStock:30,replenishmentGap:Math.max(0,5-cn)});
+ const text=render([row(0,15,20),row(2,2,3),row(3,0,1),row(5,0,0),row(null,0,20),{ok:false}]).join(' ');
+ assert.match(text,/中国倉庫5点未満 3件 ／ Shopify在庫ゼロ 2件 ／ 未確認 2件/);
+ assert.match(text,/あと5点。工場取り寄せ候補/);
+ assert.match(text,/あと3点。工場取り寄せ候補/);
+ assert.match(text,/あと2点。工場分を含めても5点未満/);
+});
