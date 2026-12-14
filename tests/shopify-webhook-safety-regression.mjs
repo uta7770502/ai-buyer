@@ -127,7 +127,7 @@ test('ODDLY webhook verifies latest factory stock before freight or reservation 
  const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   calls.push(String(url));
-  if(String(url).includes('graphql.json'))return {ok:true,json:async()=>({data:{node:{id:'gid://shopify/ProductVariant/2',sku:'1234567890123',product:{id:'gid://shopify/Product/1',vendor:'ODDLY'}}}})};
+  if(String(url).includes('graphql.json'))return {ok:true,json:async()=>({data:{node:{id:'gid://shopify/ProductVariant/2',sku:'1234567890123',product:{id:'gid://shopify/Product/1',vendor:'ODDLY',tags:[]}}}})};
   if(String(url).includes('/product/stock/queryByVid?'))return {ok:true,json:async()=>({result:true,data:[{vid:'1234567890123',countryCode:'CN',cjInventoryNum:0,factoryInventoryNum:10,totalInventoryNum:10}]})};
   throw Error('Unexpected request '+url);
  });

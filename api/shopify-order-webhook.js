@@ -1,3 +1,4 @@
+import {orderReviewHold} from '../lib/order-product-review.js';
 import {orderPostcode,orderFreightOptions} from '../lib/cj-order-freight.js';
 import { redisConnection } from '../lib/redis-connection.js';
 import crypto from 'crypto';
@@ -119,7 +120,7 @@ export default async function handler(req,res){
       const gid='gid://shopify/ProductVariant/'+String(line.variant_id);
       const response=await fetch('https://'+allowedShop+'/admin/api/2026-10/graphql.json',{
         method:'POST',headers:{'Content-Type':'application/json','X-Shopify-Access-Token':shopifyToken},
-        body:JSON.stringify({query:'query($id:ID!){node(id:$id){... on ProductVariant{id sku product{id vendor}}}}',variables:{id:gid}}),
+        body:JSON.stringify({query:'query($id:ID!){node(id:$id){... on ProductVariant{id sku product{id vendor tags}}}}',variables:{id:gid}}),
         signal:AbortSignal.timeout(10000)
       });
       let data={};
@@ -127,6 +128,8 @@ export default async function handler(req,res){
       const variant=data.data?.node;
       if(!response.ok||data.errors?.length||!variant||variant.id!==gid||variant.sku!==String(line.sku)||!['ODDLY','AI BUYER'].includes(variant.product?.vendor)||variant.product?.id!=='gid://shopify/Product/'+String(line.product_id))
         return res.status(422).json({ok:false,needsReview:true,error:'CJ variant SKU could not be verified against Shopify catalog'});
+      const hold=orderReviewHold(variant.product.tags);
+      if(hold)return res.status(422).json({ok:false,needsReview:true,orderCreated:false,error:hold});
       verifiedProducts.push({vid:variant.sku,quantity:Number(line.quantity),storeLineItemId:str(line.id,125)});
     }
     const products=verifiedProducts;

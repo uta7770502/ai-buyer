@@ -106,7 +106,7 @@ test('invalid Shopify catalog SKU stops before any CJ endpoint',async()=>{
     fetchMock:async(url)=>{
       urls.push(String(url));
       assert.match(String(url),/myshopify\.com/);
-      return {ok:true,json:async()=>({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'WRONG_SKU',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER'}}}})};
+      return {ok:true,json:async()=>({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'WRONG_SKU',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER',tags:[]}}}})};
     }
   });
   assert.equal(x.statusCode,422);
@@ -133,7 +133,7 @@ test('sandbox order is created once and duplicate delivery is skipped',async()=>
     const target=String(url);
     seen.push(target);
     const json=data=>({ok:true,json:async()=>data});
-    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER'}}}});
+    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER',tags:[]}}}});
     if(target.includes('/product/stock/queryByVid?')){
       assert.equal(target.split('?')[1],'vid=CJVARIANT123');
       return json({result:true,data:[{vid:'CJVARIANT123',countryCode:'CN',cjInventoryNum:10,factoryInventoryNum:0,totalInventoryNum:10}]});
@@ -165,7 +165,7 @@ test('ambiguous CJ timeout is held for review and never retried',async()=>{
   const fetchMock=async(url,options={})=>{
     const target=String(url);
     const json=data=>({ok:true,json:async()=>data});
-    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER'}}}});
+    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER',tags:[]}}}});
     if(target.includes('/product/stock/queryByVid?')){
       assert.equal(target.split('?')[1],'vid=CJVARIANT123');
       return json({result:true,data:[{vid:'CJVARIANT123',countryCode:'CN',cjInventoryNum:10,factoryInventoryNum:0,totalInventoryNum:10}]});
@@ -197,7 +197,7 @@ test('CJ success with failed final persistence requires review without reorderin
   const fetchMock=async(url,options={})=>{
     const target=String(url);
     const json=data=>({ok:true,json:async()=>data});
-    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER'}}}});
+    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER',tags:[]}}}});
     if(target.includes('/product/stock/queryByVid?')){
       assert.equal(target.split('?')[1],'vid=CJVARIANT123');
       return json({result:true,data:[{vid:'CJVARIANT123',countryCode:'CN',cjInventoryNum:10,factoryInventoryNum:0,totalInventoryNum:10}]});
@@ -231,7 +231,7 @@ test('CJ rejection is recorded for review and never automatically retried',async
   const fetchMock=async(url,options={})=>{
     const target=String(url);
     const json=data=>({ok:true,json:async()=>data});
-    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER'}}}});
+    if(target.includes('myshopify.com'))return json({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product:{id:'gid://shopify/Product/33',vendor:'AI BUYER',tags:[]}}}});
     if(target.includes('/product/stock/queryByVid?')){
       assert.equal(target.split('?')[1],'vid=CJVARIANT123');
       return json({result:true,data:[{vid:'CJVARIANT123',countryCode:'CN',cjInventoryNum:10,factoryInventoryNum:0,totalInventoryNum:10}]});
@@ -256,3 +256,19 @@ test('CJ rejection is recorded for review and never automatically retried',async
   assert.equal(attempts,1);
   assert.ok([...redis.values()].some(v=>v==='needs_review:cj_rejected'));
 });
+
+for(const tags of [undefined,null,'OK',[null],[''],['販売審査中'],['犬',' 大型送料要確認 '],['要日本語確認'],['日本１００Ｖ適合未確認'],['要安全確認']]){
+  test('webhook holds unverified or pending catalog reviews before CJ '+JSON.stringify(tags),async()=>{
+    const result=await invoke({enabled:'true',validLine:true,fetchMock:async(url,opts)=>{
+      assert.match(String(url),/myshopify\.com/);
+      assert.match(JSON.parse(opts.body).query,/product\{id vendor tags\}/);
+      const product={id:'gid://shopify/Product/33',vendor:'ODDLY',tags};
+      return {ok:true,json:async()=>({data:{node:{id:'gid://shopify/ProductVariant/22',sku:'CJVARIANT123',product}}})};
+    }});
+    assert.equal(result.statusCode,422);
+    assert.equal(result.body.needsReview,true);
+    assert.equal(result.body.orderCreated,false);
+    assert.match(result.body.error,/発注を保留/);
+    assert.equal(result.calls,1);
+  });
+}

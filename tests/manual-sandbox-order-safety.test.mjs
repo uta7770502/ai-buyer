@@ -4,7 +4,7 @@ import handler from '../lib/routes/shopify-sandbox-order.js';
 function setup(t,override={},stored=null,freightOptions=[{logisticName:'Test',totalPostageFee:2}],stockResponse={result:true,data:[{vid:'CJ-VID123',countryCode:'CN',cjInventoryNum:5,factoryInventoryNum:0,totalInventoryNum:5}]}){
  const env={VERCEL_ENV:'test',AI_BUYER_ADMIN_KEY:'admin',SHOPIFY_ALLOWED_SHOP_DOMAIN:'test.myshopify.com',SHOPIFY_ADMIN_ACCESS_TOKEN:'token',CJ_ACCESS_TOKEN:'cj',CJ_SANDBOX_ORDER_ENABLED:'true',UPSTASH_REDIS_REST_URL:'https://redis.invalid',UPSTASH_REDIS_REST_TOKEN:'redis',CJ_MAX_ITEMS_PER_ORDER:'10',CJ_MAX_ORDER_VALUE:'100',CJ_MAX_FREIGHT_USD:'10',CJ_ORDER_LIMIT_CURRENCY:'USD',CJ_ALLOWED_DESTINATION_COUNTRY:'JP'};
  const old={...process.env};Object.assign(process.env,env);t.after(()=>{for(const k of Object.keys(process.env))if(!(k in old))delete process.env[k];Object.assign(process.env,old)});
- const order={test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'USD'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',zip:'100-0001',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1,unfulfilledQuantity:1,product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY'}}}] },...override};
+ const order={test:true,cancelledAt:null,displayFinancialStatus:'PAID',currencyCode:'USD',currentTotalPriceSet:{shopMoney:{amount:'20',currencyCode:'USD'}},shippingAddress:{name:'Test',address1:'Test',city:'Test',zip:'100-0001',countryCodeV2:'JP'},lineItems:{pageInfo:{hasNextPage:false},nodes:[{id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1,unfulfilledQuantity:1,product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY',tags:[]}}}] },...override};
  let state=stored,creates=0,failSave=false,ambiguous=false;const calls=[];
  t.mock.method(globalThis,'fetch',async(url,opts)=>{
   const body=opts.body?JSON.parse(opts.body):[];calls.push({url,body});const response=result=>({ok:true,json:async()=>result});
@@ -95,13 +95,16 @@ for(const zip of [undefined,'100-000','1000001 extra',1000001]){
 for(const [reason,edit] of Object.entries({
  missing:line=>line.variant=null,
  changed:line=>line.variant.sku='OTHER123',
+ review:line=>line.variant.product.tags=['販売審査中'],
+ safety:line=>line.variant.product.tags=['要安全確認'],
+ missingTags:line=>delete line.variant.product.tags,
  mismatch:line=>line.variant.product.id='gid://shopify/Product/99',
  vendor:line=>line.variant.product.vendor='Other',
  fulfilled:line=>line.unfulfilledQuantity=0
 })){
  test('manual sandbox holds catalog or fulfillment mismatch: '+reason,async t=>{
   const line={id:'gid://shopify/LineItem/1',sku:'CJ-VID123',quantity:1,unfulfilledQuantity:1,
-   product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY'}}};
+   product:{id:'gid://shopify/Product/2'},variant:{id:'gid://shopify/ProductVariant/3',sku:'CJ-VID123',product:{id:'gid://shopify/Product/2',vendor:'ODDLY',tags:[]}}};
   edit(line);
   const f=setup(t,{lineItems:{pageInfo:{hasNextPage:false},nodes:[line]}});
   for(const dry of [true,false]) assert.equal((await f.run(dry)).code,422);
