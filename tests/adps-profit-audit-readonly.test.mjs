@@ -129,6 +129,12 @@ test('factory inquiry includes only cost-checked eligible replenishment variants
  const a=html.indexOf('function buildFactoryInquiry('),b=html.indexOf('const inquiryCard=',a);
  const make=Function(html.slice(a,b)+';return buildFactoryInquiry')();
  const base={ok:true,cjStockVerified:true,stockCandidateEligible:true,requiresFactoryReplenishment:true,supplierQuoteVerified:true,cjFreightVerified:true,assumptionsReady:true,estimatedMarginTier:15,sku:'1234567890123'};
+ const tokyo={...base,freightReferenceZip:'1000001',cjShippingOption:{method:'CJPacket Eub',usd:7.76}};
+ assert.equal(make([{...tokyo,voltageHold:true}]),'');
+ assert.match(make([tokyo]),/1234567890123 .*CJPacket Eub .*USD 7\.76/);
+ assert.match(make([tokyo]),/oversize/);
+ assert.doesNotMatch(make([{...tokyo,freightReferenceZip:null}]),/7\.76/);
+ assert.doesNotMatch(make([{...tokyo,cjShippingOption:{method:'X\nBad',usd:7.76}}]),/Bad/);
  assert.match(make([base]),/1234567890123/);assert.match(make([base]),/not an order/);
  assert.equal(make([{...base,estimatedMarginTier:null}]),'');assert.equal(make([{...base,cjStockVerified:false}]),'');assert.equal(make([{...base,sku:'invalid'}]),'');assert.equal(make([{...base,requiresFactoryReplenishment:false}]),'');
  assert.equal(make([base,base]).match(/1234567890123/g).length,1);

@@ -99,9 +99,17 @@ function deliveryReportText(vids,results,total,held){
  return lines.join('\n');
 }
 function buildFactoryInquiry(rows){
- const vids=[...new Set(rows.filter(r=>r?.ok===true&&r.cjStockVerified===true&&r.stockCandidateEligible===true&&r.requiresFactoryReplenishment===true&&r.supplierQuoteVerified===true&&r.cjFreightVerified===true&&r.assumptionsReady===true&&[25,20,15].includes(r.estimatedMarginTier)&&/^\d{10,25}$/.test(r.sku)).map(r=>r.sku))];
+ const eligible=rows.filter(r=>r?.ok===true&&r.voltageHold!==true&&r.cjStockVerified===true&&r.stockCandidateEligible===true&&r.requiresFactoryReplenishment===true&&r.supplierQuoteVerified===true&&r.cjFreightVerified===true&&r.assumptionsReady===true&&[25,20,15].includes(r.estimatedMarginTier)&&/^\d{10,25}$/.test(r.sku));
+ const vids=[...new Set(eligible.map(r=>r.sku))];
+ const details=vids.map(vid=>{
+  const row=eligible.find(r=>r.sku===vid);
+  const quote=row.cjShippingOption;
+  const method=String(quote?.method||'').trim();
+  const valid=row.freightReferenceZip==='1000001'&&/^[A-Za-z0-9 .()+_-]{1,65}$/.test(method)&&Number.isFinite(quote?.usd)&&quote.usd>0;
+  return '- '+vid+(valid?' | '+method+' | USD '+quote.usd.toFixed(2):'');
+ });
  if(!vids.length)return '';
- return 'Hello CJ team, we are preparing a dropshipping store for customers in Japan. Could you please confirm the following for each variant ID?\n\n'+vids.map(v=>'- '+v).join('\n')+'\n\n1. Is factory stock available for dropshipping to Japan?\n2. How many business days are needed to replenish CJ warehouse stock after receiving an order? Is 2–3 business days realistic for each variant?\n3. What is the total estimated processing time before dispatch, including quality inspection and packaging?\n4. Are there any order quantity restrictions, and can you confirm the current replenishment estimate in writing?\n\nThis is a pre-launch inquiry only, not an order. Thank you.';
+ return 'Hello CJ team, we are preparing a dropshipping store for customers in Japan. Could you please confirm the following for each variant ID?\n\n'+details.join('\n')+'\n\n1. Is factory stock available for dropshipping to Japan?\n2. How many business days are needed to replenish CJ warehouse stock after receiving an order? Is 2–3 business days realistic for each variant?\n3. What is the total estimated processing time before dispatch, including quality inspection and packaging?\n4. Are there any order quantity restrictions, and can you confirm the current replenishment estimate in writing?\n5. For one unit per parcel from China to Tokyo, Japan (100-0001), confirm the shipping method, end-to-end tracking and total freight in USD including any oversize, battery, packing or handling charges. Please specify the packed dimensions and billable weight.\n6. Please give transit days separately from processing days and flag any restrictions for other Japanese postal codes.\n\nThis is a pre-launch inquiry only, not an order. Thank you.';
 }
 const inquiryCard=document.getElementById('factoryInquiryCard'),inquiry=document.getElementById('factoryInquiry'),copyStatus=document.getElementById('factoryCopyStatus');
 document.getElementById('copyFactoryInquiry').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(inquiry.value);copyStatus.textContent='コピーしました。';}catch{inquiry.focus();inquiry.select();copyStatus.textContent='選択された文章を手動でコピーしてください。';}});

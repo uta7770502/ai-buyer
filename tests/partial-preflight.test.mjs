@@ -31,5 +31,5 @@ test('safety flags prevent a draft counting towards the launch minimum',()=>{
  const assess=Function(src.slice(src.indexOf('const jp='),src.indexOf('export default'))+';return assess')();
  const p={status:'DRAFT',vendor:'ODDLY',title:'ブラシ',description:'日本へのお届けは、発送後6〜12日が目安です。',variants:{nodes:[{price:'4400',sku:'1657322876615274496',inventoryPolicy:'DENY',inventoryItem:{tracked:true}}]},media:{nodes:[{image:{url:'photo'}}]},metafields:{nodes:Object.entries({adps_audience:'犬',adps_summary:'概要',adps_why:'選定',shipping_country:'JP',shipping_price_jpy:'1229',return_days:'7',ad_cost_per_order_jpy:'440',return_reserve_per_order_jpy:'220'}).map(([key,value])=>({key,value}))}};
  assert.equal(assess({...p,tags:[]}).ready,true);
- for(const tag of ['要安全確認','日本100V適合未確認'])assert.equal(assess({...p,tags:[tag]}).ready,false);
+ for(const tag of ['要安全確認','日本100V適合未確認','販売審査中','大型送料要確認'])assert.equal(assess({...p,tags:[tag]}).ready,false);
 });
