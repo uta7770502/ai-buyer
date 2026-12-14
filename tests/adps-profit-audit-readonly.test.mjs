@@ -214,3 +214,63 @@ test('review PID selects the CJ product but never substitutes for a verified var
  for(const rows of [[other],[{...entry,pid:'1111111111111111111'}],[entry,entry],[{...entry,vid:listed.variants.nodes[0].sku}]])
    assert.equal(await lookup(rows),null);
 });
+
+import {reviewJapanQuote} from '../lib/routes/preview-profit-audit.js';
+const variant={pid:'1234567890123456789',variantSku:'CJEXAMPLE',variantKey:'Set',vid:'1234567890123456791',variantSellPrice:'5.80'};
+const item={pid:variant.pid,supplierSku:variant.variantSku};
+const identity={vid:variant.vid,option:'Set'};
+const rates=[{logisticName:'JP',logisticPrice:6.85},{logisticPrice:1},{logisticName:'Other',currency:'EUR',logisticPrice:1}];
+async function reviewFixture({d=variant,options=rates,status=200}={}){
+ const calls=[];
+ const fetcher=async (url,opts)=>{
+  calls.push({url,opts});
+  const data=url.includes('/logistic/')?options:url.includes('/stock/')?
+    [{countryCode:'CN',vid:variant.vid,cjInventoryNum:0,factoryInventoryNum:8,totalInventoryNum:8}]:d;
+  return {ok:true,status:url.includes('/logistic/')?status:200,json:async()=>({result:true,data})};
+ };
+ const result=await reviewJapanQuote(item,identity,{}, {fetcher,pause:async()=>{}});
+ return {result,calls};
+}
+test('review rechecks the exact ID then requests one Tokyo quote and distinct warehouse/factory stock',async()=>{
+ const {result,calls}=await reviewFixture();
+ assert.equal(calls.length,3);
+ assert.deepEqual(JSON.parse(calls[1].opts.body),{startCountryCode:'CN',endCountryCode:'JP',zip:'1000001',products:[{quantity:1,vid:variant.vid}]});
+ assert.equal(result.freight.usd,6.85);
+ assert.equal(result.unitUsd,5.8);
+ assert.deepEqual(result.stock,{warehouse:0,factory:8});
+ for(const key of ['vid','variantSku','variantKey','pid']){
+  const invalid=await reviewFixture({d:{...variant,[key]:'wrong'}});
+  assert.equal(invalid.calls.length,1);
+  assert.equal(invalid.result.freight,null);
+ }
+});
+test('empty quotes, non-USD costs and rate limits do not imply free shipping or confirmed cost',async()=>{
+ const {result}=await reviewFixture({options:[],d:{...variant,currency:'CNY'}});
+ assert.equal(result.unitUsd,null);
+ assert.equal(result.freight,null);
+ const limited=await reviewFixture({status:429});
+ assert.equal(limited.calls.length,2);
+ assert.equal(limited.result.reason,'rate-limit');
+});
+test('review-only control skips priced drafts and shows independent results for held products',async()=>{
+ const html=fs.readFileSync(new URL('../preview-profit-batch.html',import.meta.url),'utf8');
+ const nodes={};
+ const document={getElementById:id=>nodes[id]??={style:{},addEventListener(type,fn){this[type]=fn;}}};
+ const pending=[1,2,3].map(i=>({title:'Draft '+i,id:'gid://shopify/Product/'+i,supplierSku:'CJTEST'+i}));
+ const calls=[];
+ const fetch=async url=>{
+  calls.push(url);
+  const selected=pending[calls.length-2];
+  return {ok:true,json:async()=>({ok:true,readOnly:true,publicationApproved:false,...(selected?
+    {...selected,identity,estimate:{unitUsd:5.8,freight:{method:'JP',usd:6.85},stock:{warehouse:0,factory:8}}}:
+    {pending,catalogComplete:false,partialAudit:true,draftCount:11,targetCount:8,rows:Array.from({length:8},(_,i)=>({sku:'123456789012345678'+i}))})})};
+ };
+ Function('document','location','fetch','setTimeout','sessionStorage',html.split('<script>')[1].split('</script>')[0])(document,{search:''},fetch,fn=>fn(),{});
+ nodes.batchAdminKey.value='mock';
+ await nodes.reviews.click();
+ assert.equal(calls.length,4);
+ assert.ok(calls.slice(1).every(x=>x.includes('quote=tokyo')&&!x.includes('vid=')));
+ assert.equal(nodes.reviewResults.textContent.match(/12\.65/g)?.length,3);
+ assert.match(nodes.summary.textContent,/未判定/);
+ assert.equal(nodes.run.disabled,false);
+});
