@@ -70,6 +70,18 @@ function appendSupplierVariant(cell,row,vid){
  const variant=row?.supplierVariant;
  if(row?.sku!==vid||variant?.vid!==vid)return;
  const parts=[variant.sku,variant.option||variant.name].filter(Boolean);
+ if(Object.hasOwn(variant,'reviewPhoto')){
+  const url=variant.reviewPhoto;
+  cell.appendChild(document.createElement('br'));
+  if(typeof url==='string'&&/^https:\/\/(oss-cf|cf|oss)\.cjdropshipping\.com\//.test(url)){
+   const link=document.createElement('a');
+   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   const photo=document.createElement('img');
+   photo.alt='CJの仕様別画像候補（未登録）';photo.referrerPolicy='no-referrer';
+   photo.style.cssText='display:block;width:100%;max-width:180px;height:auto';
+   photo.src=url;link.appendChild(photo);cell.appendChild(link);
+  }else cell.appendChild(document.createTextNode('仕様別画像は未確認'));
+ }
  if(!parts.length)return;
  cell.append(document.createElement('br'),document.createTextNode('CJ：'+parts.join(' / ')));
 }

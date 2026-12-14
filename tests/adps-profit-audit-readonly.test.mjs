@@ -274,3 +274,19 @@ test('review-only control skips priced drafts and shows independent results for 
  assert.match(nodes.summary.textContent,/未判定/);
  assert.equal(nodes.run.disabled,false);
 });
+
+import {reviewedPhoto} from '../lib/routes/preview-profit-audit.js';
+test('review photos require matching parent, SKU, variant ID and selected option',()=>{
+ const vid='1380458561456443392',sku='CJGY103503904DW',pid='1368888013161107456';
+ const review={pid,option:'Blue',supplierSku:sku,latestVariantAudit:{candidateVid:vid,supplierSku:sku,option:'Blue'}};
+ const url='https://oss-cf.cjdropshipping.com/product/blue.jpg';
+ const check=(patch={},record=review)=>reviewedPhoto(JSON.stringify(record),sku,vid,
+   {vid,pid,variantSku:sku,variantKey:'Blue',variantImage:url,...patch});
+ assert.equal(check(),url);
+ for(const key of ['pid','vid','variantSku','variantKey'])assert.equal(check({[key]:'wrong'}),null);
+ for(const variantImage of [undefined,'https://cf.cjdropshipping.com.evil.invalid/x.png',url+'?token=x',
+   'http://oss-cf.cjdropshipping.com/x.jpg','https://cf.cjdropshipping.com/x.svg'])
+   assert.equal(check({variantImage}),null);
+ assert.equal(check({},{}),null);
+ assert.equal(check({},{...review,option:'White'}),null);
+});
