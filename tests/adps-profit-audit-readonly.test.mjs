@@ -50,7 +50,7 @@ test('factory hold still displays independent margin tier and target prices with
  const row={sku:'1234567890123456',title:'Fixture',ok:true,estimatedAuditStatus:'hold',estimatedMarginTier:20,assumptionsReady:true,salePriceJpy:2000,finalProfitJpy:416,supplierQuoteVerified:true,cjFreightVerified:true,requiredSalePriceByMargin:{25:2200,20:1980},finalMarginPercent:20.8,requiresFactoryReplenishment:true};
  const run=Function('document','getTestAdminKey','fetch','yen',fs.readFileSync(new URL('../draft-margin-label.js',import.meta.url),'utf8')+';let currentStockEvidence=null;'+block+';return runDraftMarginAudit;')({getElementById:()=>out},()=> 'fixture',async(url,options)=>{assert.equal(options.method,undefined);return {ok:true,json:async()=>({ok:true,readOnly:true,catalogComplete:true,targetCount:1,total:1,rows:[row]})}},n=>'¥'+n);
  await run();
- assert.match(out.textContent,/商品条件を満たせば個別確認不要/);
+ assert.match(out.textContent,/登録のたびに商品別承認が必要/);
  assert.match(out.textContent,/25%に必要な価格 ¥2200/);
  assert.match(out.textContent,/20%に必要な価格 ¥1980/);
  assert.match(out.textContent,/補充日数未確認/);
@@ -154,7 +154,7 @@ test('sales targets use exact profit and never treat an internal approval as sal
  assert.ok(html.includes('src="/draft-margin-label.js"'));
  const label=Function(fs.readFileSync(new URL('../draft-margin-label.js',import.meta.url),'utf8')+';return salesTargetLabel')();
  const row={salePriceJpy:10000,supplierQuoteVerified:true,cjFreightVerified:true,assumptionsReady:true,marginExceptionApproved:true};
- for(const [profit,expected] of [[3000,'利益条件OK・商品条件を満たせば個別確認不要'],[2001,'利益条件OK・商品条件を満たせば個別確認不要'],[2000,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1999,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1500,'ローンチ時の利益条件OK・ローンチ後は毎回確認'],[1499,'15%未満・強制見送り'],[null,'未確認']]){
+ for(const [profit,expected] of [[3000,'利益条件OK・商品条件を満たせば個別確認不要'],[2500,'利益条件OK・商品条件を満たせば個別確認不要'],[2499,'15%以上25%未満・登録のたびに商品別承認が必要'],[2001,'15%以上25%未満・登録のたびに商品別承認が必要'],[2000,'15%以上25%未満・登録のたびに商品別承認が必要'],[1999,'15%以上25%未満・登録のたびに商品別承認が必要'],[1500,'15%以上25%未満・登録のたびに商品別承認が必要'],[1499,'15%未満・強制見送り'],[null,'未確認']]){
   assert.equal(label({...row,finalProfitJpy:profit}),expected);
  }
  assert.equal(label({...row,finalProfitJpy:3000,cjFreightVerified:false}),'未確認');
