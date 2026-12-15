@@ -293,7 +293,7 @@ async function run(onlyPending=false,reviewOnly=false){
     const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
     const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
     const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認',savedMethodLabel(x.savedMethodComparison)].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
-    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===6)appendExtraFreight(td,x);if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
   }catch(e){
@@ -369,6 +369,18 @@ function marketDeliveryLines(coverage){
   '販売中の市場で配送料の設定がない国：'+(coverage.activeWithoutConfiguredRate.join('、')||'なし'),
   '配送料の設定があり、有効な販売市場に含まれない国・地域：'+(coverage.configuredRateOutsideActiveMarket.join('、')||'なし')
  ];
+}
+function appendFreightComparisons(td,row){
+ if(!Array.isArray(row.freightComparisons)||!row.freightComparisons.length)return;
+ const details=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='配送便別の利益を比較（'+row.freightComparisons.length+'便）';details.appendChild(summary);
+ const note=document.createElement('p');note.textContent='中国から日本へ1点の参考試算。追跡・追加料金は別途確認。配送便の変更や登録承認は行いません。';details.appendChild(note);
+ for(const item of row.freightComparisons){
+  const line=document.createElement('p');
+  line.textContent=item.method+' ／ 送料 '+yen(item.shippingJpy)+' ／ 利益 '+item.marginPercent+'% ／ 25%最低売価 '+yen(item.minimumSale25Jpy)+' ／ '+(item.tier==='standard'?'利益基準内':item.tier==='approval-required'?'個別承認が必要':'15%未満・見送り')+' ／ 輸送目安 '+(item.transitEstimate||'未確認');
+  details.appendChild(line);
+ }
+ td.appendChild(details);
 }
 function chinaStockReview(rows){
  const notes=[];
