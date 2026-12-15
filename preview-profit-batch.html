@@ -1,0 +1,559 @@
+<!doctype html>
+<html lang="ja">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ADPS Preview Profit Audit</title>
+<style>
+body{font-family:-apple-system,BlinkMacSystemFont,"Segoe UI",sans-serif;margin:0;background:#f6f8fc;color:#0d2f5f}
+main{max-width:920px;margin:auto;padding:20px}.card{background:white;border:1px solid #dbe3ef;border-radius:18px;padding:18px;margin:12px 0}
+h1{font-size:24px;margin:0 0 8px}.muted{color:#64748b;font-size:13px}.bar{height:10px;background:#e5eaf2;border-radius:99px;overflow:hidden}.bar i{display:block;height:100%;background:#174a8b;width:0}
+table{width:100%;min-width:980px;border-collapse:collapse;font-size:13px}th,td{padding:10px 6px;border-bottom:1px solid #edf1f6;text-align:left;vertical-align:top}
+.pass{color:#147a3d;font-weight:700}.hold{color:#a05a00;font-weight:700}.bad{color:#b42318;font-weight:700}
+button{width:100%;padding:14px;border:0;border-radius:12px;background:#174a8b;color:white;font-weight:700;font-size:16px}
+code{font-size:11px;word-break:normal;overflow-wrap:anywhere}th:nth-child(1),td:nth-child(1){min-width:170px;max-width:220px}th:nth-child(2),td:nth-child(2){min-width:95px}th:nth-child(3),td:nth-child(3){min-width:155px}th:nth-child(4),td:nth-child(4){min-width:105px}th:nth-child(n+5),td:nth-child(n+5){white-space:nowrap}.audit-table-scroll{max-width:100%;overflow-x:auto;overscroll-behavior-x:contain;-webkit-overflow-scrolling:touch}.audit-table-scroll:focus-visible{outline:2px solid #174a8b;outline-offset:-2px}@media(max-width:600px){main{padding:12px}.card{padding:14px}.audit-table-scroll{padding:12px}}
+input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;border-radius:10px;padding:12px;font:inherit;color:inherit;margin:8px 0}button:disabled{opacity:.55}button.secondary{background:#eef3fa;color:#174a8b;font-size:13px;margin-top:8px}
+</style>
+</head>
+<body><main>
+<div class="card">
+<h1>ADPS 下書き商品 利益監査</h1>
+<div class="muted">Preview専用・読み取り専用。登録済みの決済手数料・広告費・返品引当を使った試算。未設定の費用は保留します。商品公開・価格変更・注文処理は行いません。</div>
+<div class="bar" style="margin-top:14px"><i id="bar"></i></div>
+<div id="status" class="muted" style="margin-top:8px">開始前</div>
+</div>
+<div class="card"><label for="batchAdminKey"><b>管理者キー</b></label><input id="batchAdminKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="管理者キーを入力"><div id="authStatus" class="muted" role="status" aria-live="polite">この画面で認証できます。キーは監査時の認証にのみ使用します。</div><button class="secondary" type="button" id="clearKey">キーを消去</button><button type="button" id="run" style="margin-top:12px">現在の下書き商品を順番に監査</button><button class="secondary" type="button" id="reviews">審査中の商品だけ照合（東京への送料・在庫）</button><div id="reviewResults" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></div><button class="secondary" type="button" id="retry" hidden>未確認商品だけ再監査</button><div id="scopeStatus" class="muted" role="status" style="margin-top:8px"></div></div>
+<div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px;white-space:pre-line"></div></div>
+<details class="card" id="deliveryReport" hidden>
+<summary>送料・配送日数・利益の一覧</summary>
+<textarea id="deliveryText" aria-label="配送監査の試算結果" readonly rows="8" style="box-sizing:border-box;width:100%"></textarea>
+<button type="button" class="secondary" id="copyDelivery">監査結果をまとめてコピー</button>
+<div id="deliveryStatus" class="muted" role="status"></div>
+</details>
+<p class="muted">中国から東京（100-0001）へ1個発送する参考試算です。購入者から受け取る送料は含みません。追跡可否と追加料金は別途確認してください。商品監査表は左右にスクロールすると、送料・利益率・最低売価まで確認できます。</p>
+<div class="card audit-table-scroll" role="region" aria-label="商品監査結果（横スクロール）" tabindex="0">
+<table><thead><tr><th>商品／SKU</th><th>内部純利益の試算判定</th><th>在庫判定</th><th>中国発送の在庫（CJ倉庫／工場）</th><th>売価</th><th>原価</th><th>送料・CJ輸送目安（発送後）</th><th>試算純利益率</th><th>現売価での販売目標</th><th>目標利益率別の最低売価（30% / 25% / 20%）</th><th>現売価での仕入原価上限（30% / 25% / 20%）</th></tr></thead><tbody id="rows"></tbody></table>
+</div>
+<div class="card" id="factoryInquiryCard" hidden><b>工場取り寄せ・補充納期の確認</b><p class="muted">利益率15%以上の取り寄せ候補を保持します。発送準備3〜7営業日は店舗の運用目安で、CJのSKU別保証ではありません。例外・遅延時のみ必要に応じて問い合わせ文を使用してください。</p><textarea id="factoryInquiry" readonly rows="10" style="box-sizing:border-box;width:100%;padding:10px;border:1px solid #cbd5e1;border-radius:10px"></textarea><button class="secondary" type="button" id="copyFactoryInquiry">問い合わせ文をコピー</button><p class="muted" id="factoryCopyStatus" role="status"></p><a href="https://chat.cjdropshipping.com/" target="_blank" rel="noopener noreferrer">CJサポートを開く</a></div>
+<div class="card"><b>公開前の在庫・最終準備監査</b><p class="muted">審査中で正式SKUのない商品は保留し、残りのCJ在庫とShopifyロケーション別在庫を照合します。全件の確認に成功した場合のみサーバー発行の確認証跡を公開前チェックへ引き継ぎます。書き込み・注文・公開は行いません。</p><button class="secondary" type="button" id="stockAndReady">在庫同期計画・公開前準備を確認</button><button class="secondary" type="button" id="authOnly">Shopify接続・権限だけ確認</button><pre id="authOnlyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">接続確認：未実行</pre><pre id="stockReadyResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
+<div class="card"><b>承認済み2商品の在庫同期試験（再更新禁止）</b><p class="muted">猫の肉球デザイン マグカップ・犬用 ボールおもちゃのみ。確認済み在庫の再書き込みは禁止されています。現在の在庫照合は上の読み取り専用監査を使用してください。工場在庫・公開・決済・注文は対象外です。</p><button class="secondary" type="button" id="stockTrial">再更新禁止の確認</button><pre id="stockTrialResult" class="muted" style="white-space:pre-wrap;overflow-wrap:anywhere" aria-live="polite">未実行</pre></div>
+<div class="card muted">「25% PASS」は内部純利益の試算結果です。通常の採用基準は25%以上です。15%以上25%未満は登録のたびに利用者が判断します。実決済手数料は販売後に別監査で照合します。</div>
+<script src="/draft-margin-label.js"></script>
+<script>
+
+const sleep=ms=>new Promise(r=>setTimeout(r,ms));
+const tbody=document.getElementById('rows'),statusEl=document.getElementById('status'),bar=document.getElementById('bar'),btn=document.getElementById('run');
+const keyInput=document.getElementById('batchAdminKey'),authStatus=document.getElementById('authStatus'),clearKey=document.getElementById('clearKey');
+const retryBtn=document.getElementById('retry'),scopeStatus=document.getElementById('scopeStatus');
+let retryVids=[];
+const requested=new URLSearchParams(location.search).get('vids');
+const initialVids=requested===null?[]:requested.split(',').map(s=>s.trim());
+if(initialVids.length){retryBtn.hidden=false;retryBtn.textContent='指定 '+initialVids.length+' 商品だけ再監査';scopeStatus.textContent='指定商品のみの再監査が可能です。全商品監査とは別の結果になります。';}
+try{keyInput.value=sessionStorage.getItem('aiBuyerAdminKey')||''}catch{}
+if(keyInput.value)authStatus.textContent='同じタブの管理者キーを引き継ぎました。監査開始時に認証します。';
+clearKey.addEventListener('click',()=>{keyInput.value='';try{sessionStorage.removeItem('aiBuyerAdminKey')}catch{}authStatus.textContent='管理者キーを消去しました。';});
+const stockReadyBtn=document.getElementById('stockAndReady'),stockReadyResult=document.getElementById('stockReadyResult');
+const authOnlyBtn=document.getElementById('authOnly'),authOnlyResult=document.getElementById('authOnlyResult');
+const stockTrialBtn=document.getElementById('stockTrial'),stockTrialResult=document.getElementById('stockTrialResult');
+let trialAttempted=false;
+const reviews=document.getElementById('reviews'),reviewResults=document.getElementById('reviewResults');
+function setBusy(busy){reviews.disabled=busy;stockTrialBtn.disabled=busy||trialAttempted;btn.disabled=busy;retryBtn.disabled=busy;stockReadyBtn.disabled=busy;authOnlyBtn.disabled=busy;keyInput.disabled=busy;clearKey.disabled=busy;}
+function yen(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?'¥'+Math.round(Number(v)).toLocaleString():'—'}
+const report=document.getElementById('deliveryReport'),reportText=document.getElementById('deliveryText'),reportStatus=document.getElementById('deliveryStatus');
+function resetDeliveryReport(){
+ report.hidden=true;
+ reportText.value='';
+ reportStatus.textContent='';
+}
+clearKey.addEventListener('click',resetDeliveryReport);
+document.getElementById('copyDelivery').addEventListener('click',async()=>{
+ if(report.hidden||!reportText.value)return;
+ try{
+  await navigator.clipboard.writeText(reportText.value);
+  reportStatus.textContent='コピーしました。';
+ }catch{
+  reportText.focus();reportText.select();
+  reportStatus.textContent='選択した内容を手動でコピーしてください。';
+ }
+});
+function deliveryReportText(vids,results,total,held){
+ const lines=['ADPS 中国→東京100-0001 各1点・参考試算（公開判定なし）',
+  '下書き'+total+'件／今回'+vids.length+'件／正式SKU保留'+held+'件。追跡・追加費用は別途確認。',
+  'SKU｜確認時刻(UTC)｜配送便・発送後の輸送目安｜CJ送料・登録送料との差｜売価・原価・試算純利益・利益率｜中国倉庫／工場'];
+ const number=v=>Number.isFinite(v)?String(v):'未確認';
+ for(const vid of vids){
+  const hit=results.get(vid);
+  if(!hit){lines.push(vid+'｜取得失敗');continue;}
+  const {row:x,checkedAt}=hit;
+  const time=typeof checkedAt==='string'&&Number.isFinite(Date.parse(checkedAt))?new Date(checkedAt).toISOString():'日時不明';
+  const valid=x.freightReferenceZip==='1000001'&&x.cjFreightVerified===true&&Number.isSafeInteger(x.cjFreightJpy)&&x.cjFreightJpy>0;
+  const quote=valid?x.cjShippingOption:null;
+  const method=typeof quote?.method==='string'&&/^[A-Za-z0-9 ._()+/-]{1,100}$/.test(quote.method)?quote.method:'便名未確認';
+  const days=typeof quote?.transitEstimate==='string'?quote.transitEstimate.trim():'';
+  const window=/^[0-9]+(?:\s*[-~〜–]\s*[0-9]+)?(?:\s*(?:days?|日))?$/i.test(days)?days:'日数未確認';
+  const diff=Number.isSafeInteger(x.shippingDifferenceJpy)?'差額'+yen(x.shippingDifferenceJpy):'登録送料未確認';
+  const profit=valid&&x.assumptionsReady===true&&x.supplierQuoteVerified===true&&Number.isFinite(x.finalMarginPercent)?yen(x.finalProfitJpy)+'・'+x.finalMarginPercent+'%':'利益未確認';
+  lines.push([vid,time,method+' '+window,valid?yen(x.cjFreightJpy)+' '+diff:'送料未確認',
+   yen(x.salePriceJpy)+'・'+yen(x.productCostJpy)+'・'+profit,
+   x.cjStockVerified===true?number(x.cjStockQuantity)+'／'+number(x.factoryStockQuantity):'在庫未確認'].join('｜'));
+ }
+ return lines.join('\n');
+}
+function buildFactoryInquiry(rows){
+ const eligible=rows.filter(r=>r?.ok===true&&r.voltageHold!==true&&r.cjStockVerified===true&&r.stockCandidateEligible===true&&r.requiresFactoryReplenishment===true&&r.supplierQuoteVerified===true&&r.cjFreightVerified===true&&r.assumptionsReady===true&&[25,20,15].includes(r.estimatedMarginTier)&&/^\d{10,25}$/.test(r.sku));
+ const vids=[...new Set(eligible.map(r=>r.sku))];
+ const details=vids.map(vid=>{
+  const row=eligible.find(r=>r.sku===vid);
+  const quote=row.cjShippingOption;
+  const method=String(quote?.method||'').trim();
+  const valid=row.freightReferenceZip==='1000001'&&/^[A-Za-z0-9 .()+_-]{1,65}$/.test(method)&&Number.isFinite(quote?.usd)&&quote.usd>0;
+  return '- '+vid+(valid?' | '+method+' | USD '+quote.usd.toFixed(2):'');
+ });
+ if(!vids.length)return '';
+ return 'Hello CJ team, we are preparing a dropshipping store for customers in Japan. Could you please confirm the following for each variant ID?\n\n'+details.join('\n')+'\n\n1. Is factory stock available for dropshipping to Japan?\n2. How many business days are needed to replenish CJ warehouse stock after receiving an order? Is 2–3 business days realistic for each variant?\n3. What is the total estimated processing time before dispatch, including quality inspection and packaging?\n4. Are there any order quantity restrictions, and can you confirm the current replenishment estimate in writing?\n5. For one unit per parcel from China to Tokyo, Japan (100-0001), confirm the shipping method, end-to-end tracking and total freight in USD including any oversize, battery, packing or handling charges. Please specify the packed dimensions and billable weight.\n6. Please give transit days separately from processing days and flag any restrictions for other Japanese postal codes.\n\nThis is a pre-launch inquiry only, not an order. Thank you.';
+}
+const inquiryCard=document.getElementById('factoryInquiryCard'),inquiry=document.getElementById('factoryInquiry'),copyStatus=document.getElementById('factoryCopyStatus');
+document.getElementById('copyFactoryInquiry').addEventListener('click',async()=>{try{await navigator.clipboard.writeText(inquiry.value);copyStatus.textContent='コピーしました。';}catch{inquiry.focus();inquiry.select();copyStatus.textContent='選択された文章を手動でコピーしてください。';}});
+function extraFreightPlan(row,extra){
+ const {salePriceJpy:sale,finalProfitJpy:profit,paymentFeeRatePercent:rate}=row;
+ if(row.freightReferenceZip!=='1000001'||row.supplierQuoteVerified!==true||row.cjFreightVerified!==true||row.assumptionsReady!==true||
+    !Number.isSafeInteger(extra)||extra<0||extra>10000000||
+    !Number.isSafeInteger(sale)||sale<1||sale>100000000||
+    !Number.isSafeInteger(profit)||profit>sale||profit< -1000000000||
+    !Number.isFinite(rate)||rate<0||rate>=70)return null;
+ const net=profit-extra;
+ const tier=net*100>=25*sale?'通常候補':net*100>=15*sale?'商品別の承認が必要':'強制見送り';
+ // All registered yen allowances stay fixed. Only the percentage fee changes.
+ const fee=price=>Math.ceil(price*rate/100);
+ const meets=price=>net+(price-sale)-(fee(price)-fee(sale))>=Math.ceil(price/4);
+ let price=sale;
+ if(!meets(sale)){
+  let lo=Math.ceil(sale/100),hi=1000000;
+  if(!meets(hi*100))return {net,tier,price:null};
+  while(lo<hi){
+   const mid=Math.floor((lo+hi)/2);
+   if(meets(mid*100))hi=mid;else lo=mid+1;
+  }
+  price=lo*100;
+ }
+ return {net,tier,price};
+}
+function appendExtraFreight(cell,row){
+ if(!extraFreightPlan(row,0))return;
+ const box=document.createElement('details'),heading=document.createElement('summary');
+ heading.textContent='追加送料を試算';
+ const label=document.createElement('label'),field=document.createElement('input'),result=document.createElement('div');
+ label.textContent='見積もりに加算する金額（円） ';
+ field.type='text';field.inputMode='numeric';field.size=8;field.maxLength=8;
+ field.placeholder='例 100';label.appendChild(field);
+ result.setAttribute('aria-live','polite');
+ field.addEventListener('input',()=>{
+  const amount=field.value.trim().normalize('NFKC');
+  const plan=/^[0-9]{1,8}$/.test(amount)?extraFreightPlan(row,Number(amount)):null;
+  result.textContent=!amount?'':!plan?'0〜1,000万円の整数を入力してください':
+   '現売価での利益 '+yen(plan.net)+'（'+(Math.floor(plan.net*10000/row.salePriceJpy)/100)+'%）・'+plan.tier+
+   '。25%確保の売価案 '+(plan.price===null?'算出上限超過':plan.price===row.salePriceJpy?'現状維持':yen(plan.price))+'。';
+ });
+ box.append(heading,label,result,'広告費・返品引当は登録額で固定。値上げ案は100円単位。試算のみで保存・承認・公開は行いません。');
+ cell.appendChild(box);
+}
+function savedMethodLabel(comparison){
+ if(!comparison)return '';
+ const {method,quote}=comparison;
+ const size=comparison.measurementsMatch===true?'寸法・重量一致':comparison.measurementsMatch===false?'寸法・重量に差あり':'寸法・重量未照合';
+ if(!quote)return '候補便：'+method+'（有効な見積もりなし） / '+size;
+ return '候補便：'+method+' / USD '+quote.usd+' / 輸送目安：'+(quote.transitEstimate||'未確認')+' / '+size;
+}
+function appendSupplierVariant(cell,row,vid){
+ const variant=row?.supplierVariant;
+ if(row?.sku!==vid||variant?.vid!==vid)return;
+ const parts=[variant.sku,variant.option||variant.name].filter(Boolean);
+ if(Object.hasOwn(variant,'reviewPhoto')){
+  const url=variant.reviewPhoto;
+  cell.appendChild(document.createElement('br'));
+  if(typeof url==='string'&&/^https:\/\/(oss-cf|cf|oss)\.cjdropshipping\.com\//.test(url)){
+   const link=document.createElement('a');
+   link.href=url;link.target='_blank';link.rel='noopener noreferrer';
+   const photo=document.createElement('img');
+   photo.alt='CJの仕様別画像候補（未登録）';photo.referrerPolicy='no-referrer';
+   photo.style.cssText='display:block;width:100%;max-width:180px;height:auto';
+   photo.src=url;link.appendChild(photo);cell.appendChild(link);
+  }else cell.appendChild(document.createTextNode('仕様別画像は未確認'));
+ }
+ if(!parts.length)return;
+ cell.append(document.createElement('br'),document.createTextNode('CJ：'+parts.join(' / ')));
+}
+function marginReviewSummary(rows){
+ const ranked=[];
+ const held=[];
+ for(const row of rows){
+  if(row.ok!==true||row.freightReferenceZip!=='1000001'||row.supplierQuoteVerified!==true||
+     row.cjFreightVerified!==true||row.assumptionsReady!==true||row.estimatedMarginTier!==25)continue;
+  const name=String(row.title||row.sku).replace(/[\r\n]+/g,' ');
+  const reasons=Array.isArray(row.reviewHolds)?[...row.reviewHolds]:['審査タグ未確認'];
+  if(row.voltageHold===true&&!reasons.includes('日本100V適合未確認'))reasons.push('日本100V適合未確認');
+  if(row.cjStockVerified!==true)reasons.push('在庫未確認');
+  else if(row.stockCandidateEligible!==true)reasons.push('在庫不足');
+  if(!Number.isSafeInteger(row.marginBuffer25Jpy)||row.marginBuffer25Jpy<0)reasons.push('余裕額未確認');
+  if(reasons.length)held.push(name+'（'+reasons.join('・')+'）');
+  else ranked.push({name,buffer:row.marginBuffer25Jpy});
+ }
+ if(!ranked.length&&!held.length)return '';
+ ranked.sort((a,b)=>a.buffer-b.buffer);
+ const lines=['今回の25%以上の内訳（販売可否は別判定）',
+  '審査タグ・在庫候補基準を通過 '+ranked.length+'件 ／ 保留 '+held.length+'件'];
+ if(ranked.length)lines.push('追加費用の余裕が小さい順（最大3件）',
+  ...ranked.slice(0,3).map(x=>x.name+'　'+x.buffer+'円'),
+  '表示額を超える費用が加わると、試算利益率が25%を下回ります。');
+ if(held.length)lines.push('保留理由',...held);
+ return lines.join('\n')+'\n\n';
+}
+async function run(onlyPending=false,reviewOnly=false){
+ if(btn.disabled)return;
+ const key=keyInput.value.trim();
+ if(!key){authStatus.textContent='管理者キーを入力してください。';keyInput.focus();return}
+ authStatus.textContent='管理者認証を確認中…';
+ reviewResults.textContent='';
+ setBusy(true);inquiryCard.hidden=true;inquiry.value='';copyStatus.textContent='';const successfulRows=[];tbody.innerHTML='';bar.style.width='0%';let completed=0,pass=0,exception20=0,exception15=0,excluded=0,unknown=0,stockHold=0;
+ const headers={Authorization:'Bearer '+key};
+ resetDeliveryReport();
+ const results=new Map();
+ let total=0,vids,pending=[];
+ document.getElementById('summary').textContent='';
+ document.getElementById('decision').textContent='';
+ scopeStatus.textContent='';
+ try{
+  const r=await fetch('/api/cj-profit-audit?catalogOnly=1&reviewMode=1',{headers,cache:'no-store',signal:AbortSignal.timeout(15000)});
+  if(r.status===401||r.status===403){try{sessionStorage.removeItem('aiBuyerAdminKey')}catch{}authStatus.textContent='管理者認証に失敗しました。キーを確認して再実行してください。';statusEl.textContent='監査未実行';setBusy(false);keyInput.focus();return;}
+  const j=await r.json();
+  if(j.catalogComplete===false&&j.partialAudit===true&&j.publicationApproved===false&&
+     Array.isArray(j.pending)&&j.pending.length&&j.draftCount===j.targetCount+j.pending.length&&j.draftCount<=100&&
+     j.pending.every(p=>typeof p?.id==='string'&&typeof p.title==='string'&&typeof p.supplierSku==='string')&&
+     new Set(j.pending.map(p=>p.id)).size===j.pending.length)pending=j.pending;
+  if(!r.ok||j.ok!==true||j.readOnly!==true||(pending.length===0&&j.catalogComplete!==true)||!Number.isSafeInteger(j.targetCount)||j.targetCount<(pending.length?0:1)||!Array.isArray(j.rows)||j.rows.length!==j.targetCount||!j.rows.every(x=>/^\d{10,25}$/.test(String(x?.sku||'')))||new Set(j.rows.map(x=>x.sku)).size!==j.targetCount)throw Error('下書きSKU一覧の取得に失敗しました');
+  total=j.rows.length+pending.length;
+  vids=j.rows.map(x=>x.sku);
+  try{sessionStorage.setItem('aiBuyerAdminKey',key)}catch{}
+  authStatus.textContent='認証済み・現在の下書き '+(vids.length+pending.length)+' 件を確認しました。';
+  if(onlyPending){
+   const selection=retryVids.length?retryVids:initialVids;
+   if(!selection.length||selection.length>vids.length||new Set(selection).size!==selection.length||!selection.every(s=>/^\d{10,25}$/.test(s)&&vids.includes(s)))throw Error('再監査対象が現在の下書きと一致しません');
+   vids=vids.filter(vid=>selection.includes(vid));
+  }
+  scopeStatus.textContent=onlyPending?'指定 '+vids.length+' 商品のみの監査結果（全商品監査ではありません）':'現在の全 '+vids.length+' 商品の監査結果';
+  if(pending.length)scopeStatus.textContent='部分監査：利益試算対象 '+vids.length+'件 / 販売審査中 '+pending.length+'件（全商品監査ではありません）';
+  retryVids=[];retryBtn.hidden=true;
+ }catch{authStatus.textContent='認証・下書き一覧を確認できませんでした。';statusEl.textContent='監査停止：現在の下書き一覧を確認できません。';setBusy(false);return;}
+ if(reviewOnly){
+  vids=[];
+  scopeStatus.textContent='審査中のみ '+pending.length+'件（利益監査・公開判定は対象外）';
+  reviewResults.textContent='中国から東京へ各1点の見積もり。追跡・追加費用・配送確約は別途確認。';
+ }
+ for(const vid of vids){
+  statusEl.textContent=(completed+1)+' / '+vids.length+' を監査中…';
+  try{
+   const qs=new URLSearchParams({vid});
+   qs.set('destination','tokyo-reference');
+   const controller=new AbortController();
+   const timeout=setTimeout(()=>controller.abort(),60000);
+   let r,j;
+   try{
+     r=await fetch('/api/cj-profit-audit?'+qs.toString(),{headers,cache:'no-store',signal:controller.signal});
+     j=await r.json();
+   }finally{
+     clearTimeout(timeout);
+   }
+   const x=Array.isArray(j.rows)?j.rows[0]:null;
+   const tr=document.createElement('tr');
+   if(!r.ok||j.ok!==true||j.readOnly!==true||!x||x.ok!==true||x.sku!==vid||j.rows.length!==1){
+    unknown++;retryVids.push(vid);
+    const labels={'cj-cost-unverified':'CJ仕入原価・SKU・通貨を確認できません','shopify-product-unverified':'Shopify商品情報を確認できません','duplicate-cj-variant-id':'CJ SKU重複','price-or-variant-unverified':'販売価格またはSKU未確認'};
+    tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">ERROR</td><td colspan="9"></td>';
+    tr.lastElementChild.textContent=r.status===401||r.status===403?'管理者認証を確認してください':r.status===429?'アクセス集中・再監査対象':Object.hasOwn(labels,x?.reason)?labels[x.reason]:'監査失敗（HTTP '+r.status+'）・確認が必要';
+    if(j.readOnly===true&&j.rows?.length===1)appendSupplierVariant(tr.firstElementChild,x,vid);
+   }else{
+    successfulRows.push(x);
+    results.set(vid,{row:x,checkedAt:j.checkedAt});
+    const tier=x.estimatedMarginTier;
+    const costReady=x.supplierQuoteVerified===true&&x.cjFreightVerified===true&&x.assumptionsReady===true;
+    const stockOk=x.cjStockVerified===true&&x.cjStockAvailable===true&&Number.isSafeInteger(x.cjStockQuantity)&&x.cjStockQuantity>=5;
+    let cls='hold',label='利益未確認';
+    if(costReady&&tier===25){cls='pass';label='25% PASS（試算）';pass++;}
+    else if(costReady&&tier===20){label='20%以上25%未満（個別承認対象）';exception20++;}
+    else if(costReady&&tier===15){label='15%以上20%未満（個別承認対象）';exception15++;}
+    else if(costReady&&tier===null){cls='bad';label='利益率15%未満：候補除外';excluded++;}
+    else unknown++;
+    if(!costReady||x.cjStockVerified!==true)retryVids.push(vid);
+    if(costReady&&x.freightReferenceZip==='1000001'&&Number.isSafeInteger(x.marginBuffer25Jpy)){
+     const buffer=x.marginBuffer25Jpy;
+     label+=' / 25%までの'+(buffer<0?'不足額':'余裕額')+yen(Math.abs(buffer));
+    }
+    const stockLabel=stockOk?'CJ倉庫在庫あり':x.cjStockVerified===true&&x.stockCandidateEligible===true&&x.requiresFactoryReplenishment===true?'工場取り寄せ候補・発送準備3〜7営業日目安':x.cjStockVerified===true?'在庫不足':'在庫未確認';
+    if(!stockOk)stockHold++;
+    const p=x.requiredSalePriceByMargin||{};
+    const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
+    const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
+    const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認',savedMethodLabel(x.savedMethodComparison)].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1){td.className=cls;appendSaleChecks(td,x);}if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
+   }
+   tbody.appendChild(tr);
+  }catch(e){
+   const tr=document.createElement('tr');
+   unknown++;retryVids.push(vid);
+   const timeout=e&&(e.name==='AbortError'||e.name==='TimeoutError');
+   tr.innerHTML='<td><code>'+vid+'</code></td><td class="bad">'+(timeout?'60秒超過':'通信失敗')+'</td><td colspan="9">'+(timeout?'この商品を保留して次の商品へ進みました':'再試行対象')+'</td>';
+   tbody.appendChild(tr);
+  }
+  completed++;bar.style.width=(completed/vids.length*100)+'%';
+  statusEl.textContent='完了 '+completed+' / '+vids.length+(completed<vids.length?'、次へ進みます…':'');
+  if(completed<vids.length)await sleep(1800);
+ }
+ if(!onlyPending){
+  for(const item of pending){
+   statusEl.textContent=item.title+' のCJ品番・送料・在庫を照合中…';
+   let detail=item.pid?'CJ商品ID '+item.pid+' の仕様一覧で品番を一意に確認できません':'CJのバリエーションID未確認';
+   try{
+    if(completed||item!==pending[0])await sleep(1800);
+    const query=new URLSearchParams({catalogOnly:'1',reviewMode:'1',candidateId:item.id,quote:'tokyo'});
+    const res=await fetch('/api/cj-profit-audit?'+query,{headers,cache:'no-store',signal:AbortSignal.timeout(55000)});
+    const data=await res.json();
+    if(!res.ok)detail='CJ照合保留（HTTP '+res.status+'）';
+    if(res.ok&&data.ok===true&&data.readOnly===true&&data.publicationApproved===false&&
+       data.id===item.id&&data.supplierSku===item.supplierSku&&typeof data.identity?.vid==='string'&&
+       /^\d{10,25}$/.test(data.identity.vid)){
+     detail='CJ照合候補 '+data.identity.vid+' '+(data.identity.option||'');
+     const q=data.estimate;
+     if(q){
+      const f=q.freight;
+      detail+='\n原価 '+(q.unitUsd>0?'$'+q.unitUsd:'未確認');
+      detail+=f?.usd>0?' ／ 送料 $'+f.usd+'（'+f.method+'）'+(f.transitEstimate?' 輸送目安 '+f.transitEstimate:'')
+        :q.reason==='rate-limit'?' ／ 送料はアクセス制限で未取得':q.reason==='variant-unverified'?' ／ 仕様の再照合が必要':' ／ 有効な送料見積もりなし';
+      if(q.unitUsd>0&&f?.usd>0)detail+=' ／ 原価＋送料 $'+(q.unitUsd+f.usd).toFixed(2);
+      detail+='\n'+(q.stock?'中国倉庫 '+q.stock.warehouse+' ／ 工場 '+q.stock.factory:'在庫未確認');
+     }
+    }
+   }catch{detail='CJ照合に失敗（保留）'}
+   if(reviewOnly){
+    reviewResults.textContent+='\n\n'+item.title+' ／ '+item.supplierSku+'\n'+detail;
+    completed++;
+    bar.style.width=(100*completed/pending.length)+'%';
+    continue;
+   }
+   const tr=tbody.insertRow();
+   tr.insertCell().textContent=item.title+' / '+item.supplierSku;
+   const td=tr.insertCell();td.colSpan=10;td.className='hold';
+   td.textContent=detail+'　正式SKU・売価未設定のため利益判定と公開対象から除外';
+  }
+ }
+ if(reviewOnly){
+  statusEl.textContent='照合処理終了 '+completed+'件（登録・公開なし）';
+  document.getElementById('summary').textContent='正式SKU・売価は未変更。利益率と公開可否は未判定です。';
+  setBusy(false);return;
+ }
+ statusEl.textContent=(pending.length?'部分監査完了：':'完了：')+completed+' / '+vids.length+(pending.length?'（別途保留 '+pending.length+'件）':'');
+ document.getElementById('summary').textContent='内部純利益の試算：25%以上 '+pass+'件 / 20%以上25%未満 '+exception20+'件 / 15%以上20%未満 '+exception15+'件 / 15%未満 '+excluded+'件 / 未確認 '+unknown+'件。別集計：在庫・納期保留 '+stockHold+'件（取得成功行）';
+ document.getElementById('decision').textContent=marginReviewSummary(successfulRows)+'25%以上は通常候補です。15%以上25%未満は登録のたびに利用者が商品別に確認し、承認した場合のみ登録できます。15%未満は強制見送りです。CJ倉庫・工場合計5未満は候補除外。工場取り寄せは候補として保持し、発送準備3〜7営業日を目安に管理。即納在庫には加算せず、公開は別審査。';
+ reportText.value=deliveryReportText(vids,results,total,pending.length);
+ report.hidden=vids.length===0;
+ inquiry.value=buildFactoryInquiry(successfulRows);inquiryCard.hidden=!inquiry.value;
+ retryVids=[...new Set(retryVids)];
+ retryBtn.hidden=retryVids.length===0;
+ retryBtn.textContent='未確認 '+retryVids.length+' 商品だけ再監査';
+ setBusy(false);
+}
+function marketDeliveryLines(coverage){
+ const validCodes=list=>Array.isArray(list)&&list.every(code=>typeof code==='string'&&/^[A-Z]{2}$/.test(code));
+ if(coverage?.verified!==true||!validCodes(coverage.activeWithoutConfiguredRate)||!validCodes(coverage.configuredRateOutsideActiveMarket)){
+  return ['販売市場と配送設定の国別照合：未確認'];
+ }
+ return [
+  '販売中の市場で配送料の設定がない国：'+(coverage.activeWithoutConfiguredRate.join('、')||'なし'),
+  '配送料の設定があり、有効な販売市場に含まれない国・地域：'+(coverage.configuredRateOutsideActiveMarket.join('、')||'なし')
+ ];
+}
+function saleConfirmationItems(row){
+ const checks=[];
+ if(row.supplierQuoteVerified!==true)checks.push('選択したCJ仕様の仕入価格を再取得');
+ const costsReady=row.supplierQuoteVerified===true&&row.cjFreightVerified===true&&row.assumptionsReady===true;
+ if(!costsReady)checks.push('送料・決済手数料・広告費・返品引当をそろえて利益を再試算');
+ else if(row.estimatedMarginTier===null)checks.push('利益率15%未満のため見送り。売価・費用を見直して再試算');
+ else if([15,20].includes(row.estimatedMarginTier)&&row.marginExceptionApproved!==true)checks.push('利益率25%未満：この商品の登録について利用者の個別承認が必要');
+ else if(![15,20,25].includes(row.estimatedMarginTier))checks.push('利益区分を再確認');
+ if(row.cjStockVerified!==true)checks.push('CJの倉庫在庫と工場在庫を再取得');
+ else if(row.stockCandidateEligible!==true)checks.push('取扱条件を満たす在庫を確認');
+ else if(row.requiresFactoryReplenishment===true&&row.factoryLeadTimeVerified!==true)checks.push('工場からの補充・発送日数を確認（3〜7営業日は店舗の目安）');
+ if(row.cjFreightVerified!==true)checks.push('日本向けの配送便と送料を取得');
+ // This audit does not verify tracking or checkout surcharges. Do not infer
+ // either from a lane name, an API quote, or a stored preliminary review.
+ checks.push('利用する配送便の日本向け追跡可否を確認');
+ checks.push('配送先住所で追加料金を確認し、その配送便で利益を再計算');
+ if(!Array.isArray(row.reviewHolds))checks.push('商品安全性・商品説明の審査結果を取得');
+ else for(const hold of row.reviewHolds)if(typeof hold==='string'&&hold.trim())checks.push('商品審査：'+hold.trim());
+ return [...new Set(checks)];
+}
+function appendSaleChecks(td,row){
+ const details=document.createElement('details');details.className='muted';
+ const summary=document.createElement('summary');summary.textContent='販売確定までの確認事項';details.appendChild(summary);
+ const list=document.createElement('ul');
+ for(const text of saleConfirmationItems(row)){const item=document.createElement('li');item.textContent=text;list.appendChild(item);}
+ details.appendChild(list);
+ const note=document.createElement('p');note.textContent='利益基準の合格は販売許可ではありません。公開前の総合監査と最終承認は別途必要です。';details.appendChild(note);
+ td.appendChild(details);
+}
+function appendFreightComparisons(td,row){
+ if(!Array.isArray(row.freightComparisons)||!row.freightComparisons.length)return;
+ const details=document.createElement('details'),summary=document.createElement('summary');
+ summary.textContent='配送便別の利益を比較（'+row.freightComparisons.length+'便）';details.appendChild(summary);
+ const note=document.createElement('p');note.textContent='中国から日本へ1点の参考試算。追跡・追加料金は別途確認。配送便の変更や登録承認は行いません。';details.appendChild(note);
+ for(const item of row.freightComparisons){
+  const line=document.createElement('p');
+  line.textContent=item.method+' ／ 送料 '+yen(item.shippingJpy)+' ／ 利益 '+item.marginPercent+'% ／ 25%最低売価 '+yen(item.minimumSale25Jpy)+' ／ '+(item.tier==='standard'?'利益基準内':item.tier==='approval-required'?'個別承認が必要':'15%未満・見送り')+' ／ 輸送目安 '+(item.transitEstimate||'未確認');
+  details.appendChild(line);
+ }
+ td.appendChild(details);
+}
+function chinaStockReview(rows){
+ const notes=[];
+ let below=0,unknown=0,empty=0,over=0,short=0;
+ for(const row of rows){
+  const {chinaWarehouseStock:cn,chinaFactoryStock:factory,shopifyStock:shop}=row||{};
+  if(row?.ok!==true||row.originCountry!=='CN'||row.inventoryPolicy!=='DENY'||
+     ![cn,factory,shop].every(n=>Number.isSafeInteger(n)&&n>=0)||row.originTarget!==cn||
+     row.replenishmentGap!==Math.max(0,5-cn)){unknown++;continue;}
+  if(shop===0)empty++;
+  if(shop>cn){
+   over++;
+   const deficit=shop-cn;
+   if(factory<deficit)short++;
+   notes.push(String(row.title||row.vid)+'：Shopify登録数'+shop+'点のうち、中国倉庫でカバーできるのは'+cn+'点。'+
+    (factory<deficit?'工場分を含めても登録数に'+(deficit-factory)+'点不足。販売数の見直しが必要です。':
+     '残り'+deficit+'点は取り寄せ可否と納期の確認が必要です。'));
+  }
+  if(cn>=5)continue;
+  below++;
+  const gap=5-cn;
+  notes.push(String(row.title||row.vid)+'：中国倉庫の基準まであと'+gap+'点。'+
+   (factory>=gap?'工場取り寄せ候補。補充日数・発送可否の確認が必要です。':'工場分を含めても5点未満のため候補外です。'));
+ }
+ return ['中国発送の在庫診断（取得対象のみ）',
+  '中国倉庫5点未満 '+below+'件 ／ Shopify在庫ゼロ '+empty+'件 ／ 未確認 '+unknown+'件（重複あり）',
+  'Shopify登録数が中国倉庫を上回る商品 '+over+'件（うち工場分を含めても不足 '+short+'件）',
+  ...notes,'5点は候補の基準です。Shopify登録数に対する不足分とは重複するため合算しません。工場在庫は即納数に加えず、発注・在庫更新は行いません。'];
+}
+async function runStockAndReady(){
+ if(stockReadyBtn.disabled)return;
+ const key=keyInput.value.trim();
+ if(!key){authStatus.textContent='管理者キーを入力してください。';keyInput.focus();return;}
+ const headers={Authorization:'Bearer '+key};
+ setBusy(true);stockReadyResult.textContent='現在の全下書き商品を読み取り専用で確認中…';
+ const lines=[];
+ try{
+  const response=await fetch('/api/cj-stock-sync?reviewMode=1',{method:'GET',headers,cache:'no-store',signal:AbortSignal.timeout(60000)});
+  const data=await response.json();
+  if(response.status===401||response.status===403){try{sessionStorage.removeItem('aiBuyerAdminKey')}catch{}authStatus.textContent='管理者認証に失敗しました。';}
+  lines.push('在庫監査 HTTP '+response.status);
+  if(data.diagnosticStage)lines.push('診断段階：'+String(data.diagnosticStage));
+  if(typeof data.detail==='string'&&/^SHOPIFY_GRAPHQL_[A-Z_]+_HTTP_\d{3}$/.test(data.detail))lines.push('Shopify診断：'+data.detail);
+  if(Array.isArray(data.productQueryProbes))for(const probe of data.productQueryProbes)lines.push('項目別検査：'+String(probe.name)+' / '+(probe.ok===true?'PASS':String(probe.code||'FAIL')));
+  if(Array.isArray(data.rows)){
+   for(const row of data.rows){
+    lines.push(String(row.title||row.vid||'商品')+'：'+(row.ok===true?'中国倉庫 '+String(row.chinaWarehouseStock??'未確認')+' / 中国工場 '+String(row.chinaFactoryStock??'未確認')+' / 全地域のCJ倉庫 '+String(row.cjStock??'未確認')+' / Shopify '+String(row.shopifyStock??'未確認'):String(row.reason||'未確認')));
+   }
+  }
+  for(const row of data.rows||[]){
+   if(row.ok!==true||!Number.isSafeInteger(row.shopifyStock)||!Number.isSafeInteger(row.chinaWarehouseStock))continue;
+   if(row.shopifyStock>row.chinaWarehouseStock)lines.push('中国発送の在庫差異：'+row.title+' はShopifyが中国倉庫を'+(row.shopifyStock-row.chinaWarehouseStock)+'点上回ります。工場在庫は含みません。');
+  }
+  if(response.ok&&data.readOnly===true&&data.mode==='dry-run'&&Array.isArray(data.rows)&&data.rows.length){
+   lines.push(...chinaStockReview(data.rows));
+  }
+  const diagnosticOnly=data.partialAudit===true;
+  if(diagnosticOnly){
+   if(!response.ok||data.code!=='REVIEW_DRAFTS_PENDING'||data.readOnly!==true||
+      data.mode!=='dry-run'||data.publicationApproved!==false||data.stockEvidence!==null||
+      data.syncPlan?.ready!==false||data.syncPlan?.writeLocked!==true||data.syncPlan?.mutationPerformed!==false||
+      !Array.isArray(data.held)||!data.held.length||!Array.isArray(data.rows)){
+    lines.push('部分監査の安全条件を確認できません。公開準備は保留です。');return;
+   }
+   const verified=data.rows.filter(row=>row.ok===true).length;
+   lines.push('部分監査：在庫取得 '+verified+' / '+data.rows.length+'件。正式SKU未設定 '+data.held.length+'件');
+   for(const item of data.held)lines.push('保留：'+item.title+'（'+item.supplierSku+'）');
+   lines.push('同期計画と公開判定は保留です。商品情報・配送設定・注文照合などを読み取り専用で診断します。');
+  }else{
+  const complete=response.ok&&data.ok===true&&data.readOnly===true&&data.allVerified===true&&Number.isSafeInteger(data.variants)&&data.variants>0&&Array.isArray(data.rows)&&data.rows.length===data.variants&&data.syncPlan?.ready===true&&data.syncPlan?.writeLocked===true&&data.syncPlan?.mutationPerformed===false&&typeof data.stockEvidence==='string';
+  if(!complete){lines.push('在庫監査保留：'+String(data.diagnosticCode||data.code||data.error||(data.syncPlan?.reason==='china-stock-unverified'?'中国倉庫の在庫を確認できません':'全件の確認証跡がありません')));return;}
+  lines.push('中国倉庫とShopifyの数量差：'+data.syncPlan.changeCount+'件（書き込みなし）');
+  }
+  stockReadyResult.textContent=lines.join('\n')+'\n公開前の残項目を確認中…';
+  const rr=await fetch('/api/prelaunch-one-action',{method:'POST',headers:{...headers,'Content-Type':'application/json'},body:JSON.stringify(diagnosticOnly?{}:{stockEvidence:data.stockEvidence}),cache:'no-store',signal:AbortSignal.timeout(60000)});
+  const result=await rr.json();
+  if(!rr.ok||result.ok!==true||result.safetyContract!=='prelaunch-read-only-v1'){lines.push('公開前監査を確認できません（HTTP '+rr.status+'）');return;}
+  const inventoryConfirmed=!diagnosticOnly&&result.readiness?.variantLevelInventoryVerified===true;
+  const coverage=result.productAudit?.launchDraftCoverage;
+  if(Number.isSafeInteger(coverage?.ready)&&Number.isSafeInteger(coverage.minimum))lines.push('商品情報合格 '+coverage.ready+'件（目標 '+coverage.minimum+'件）・販売可否は別判定');
+  const audit=result.productAudit;
+  if(Number.isSafeInteger(coverage?.missing)&&coverage.missing>0)lines.push('商品情報の目標まであと'+coverage.missing+'件');
+  if(Number.isSafeInteger(audit?.blockedDrafts)&&audit.blockedDrafts>0){
+   lines.push('下書きの保留 '+audit.blockedDrafts+'件。目標件数を満たしても、保留中の下書きが残ると全件監査は完了しません。');
+   if(audit.blockedDrafts>20)lines.push('保留理由は最大20件まで表示します。');
+  }
+  lines.push('実在庫証跡：'+(inventoryConfirmed?'確認済み':'未確認'));
+  const stages=result.verificationStages;
+  if(stages&&typeof stages==='object'){
+   const labels={supplierInventoryReadOnly:'CJ実在庫取得',inventoryWrite:'在庫更新実行',draftAudit:'下書き商品監査',orderReconciliation:'注文照合キュー',policyRetrieval:'法務情報取得',deliveryRetrieval:'配送設定取得',marketRetrieval:'販売市場取得',orderFulfillmentEndToEnd:'注文・発送・追跡の実連携',returnEndToEnd:'返品の実連携'};
+   lines.push('── 検証内訳 ──');
+   for(const [stage,label] of Object.entries(labels))lines.push(label+'：'+((stage!=='supplierInventoryReadOnly'||inventoryConfirmed)&&stages[stage]?.verified===true?'確認済み':'未検証'));
+   lines.push(...marketDeliveryLines(stages.marketDeliveryConfiguration));
+   lines.push('※ 法務・配送設定の取得成功は、内容の適法性や海外配送の保証ではありません。');
+   lines.push('※ 注文照合キューの確認は、実注文の連携成功を意味しません。');
+  }
+  lines.push('公開直前準備：'+(inventoryConfirmed&&result.readyToFinalManualStep===true?'READY（手動承認が必要）':'保留'));
+  const products=result.productAudit?.products;
+  if(Array.isArray(products)){
+   for(const product of products){
+    if(product.status!=='DRAFT'||product.excluded||product.ready)continue;
+    const reasons=Array.isArray(product.reasons)?product.reasons.filter(reason=>typeof reason==='string'&&reason.trim()):[];
+    lines.push(String(product.title||product.sku||'下書き商品')+'：'+(reasons.join('／')||'未完了の理由を取得できません'));
+   }
+  }
+  for(const b of Array.isArray(result.blockers)?result.blockers:[])lines.push('残項目：'+String(b));
+  for(const w of Array.isArray(result.warnings)?result.warnings:[])lines.push('注意：'+String(w));
+ }catch(e){lines.push('監査通信エラー：'+(e?.name==='TimeoutError'||e?.name==='AbortError'?'時間切れ':'通信失敗'));}
+ finally{lines.push('商品公開・在庫更新・実注文：実行なし');stockReadyResult.textContent=lines.join('\n');setBusy(false);}
+}
+async function runAuthOnly(){
+ if(authOnlyBtn.disabled)return;
+ const key=keyInput.value.trim();
+ if(!key){authStatus.textContent='管理者キーを入力してください。';keyInput.focus();return;}
+ setBusy(true);authOnlyResult.textContent='Shopify接続と監査権限を確認中…';
+ const lines=[];
+ try{
+  const r=await fetch('/api/release-readiness',{method:'GET',headers:{Authorization:'Bearer '+key},cache:'no-store',signal:AbortSignal.timeout(60000)});
+  const j=await r.json();
+  if(!r.ok||j.ok!==true||j.safetyContract!=='sandbox-v1'){lines.push('接続監査失敗：HTTP '+r.status);return;}
+  const a=j.auditScopeStatus||{};
+  lines.push('Admin API：'+(j.externalChecks?.shopifyAdminVerified===true?'接続済み':'未確認'));
+  lines.push('Storefrontトークン：'+(j.checks?.shopifyStorefrontToken===true?'設定済み':'未設定'));
+  lines.push('Storefront API：'+(j.shopifyStorefrontVerified===true?'接続済み':'未確認'));
+  lines.push('認証方式：'+(a.credentialSource||'未確認'));
+  lines.push('監査権限：'+(a.verified===true?(Array.isArray(a.missing)&&a.missing.length?a.missing.join(', ')+' 不足':'不足なし'):'未確認'));
+  lines.push('代替OAuthセッション：'+(a.alternateSessionStatus||'未確認'));
+  lines.push('規約：'+(j.shopifyPolicyAudit?.verified===true?'取得成功':'未確認'));
+  lines.push('配送：'+(j.shopifyDeliveryAudit?.verified===true?'取得成功':'未確認'));
+  lines.push('販売市場：'+(j.shopifyMarketsAudit?.verified===true?'取得成功':'未確認'));
+  lines.push(...marketDeliveryLines(j.marketDeliveryCoverage));
+  lines.push('在庫監査・在庫書き込み・商品公開は実行していません。');
+ }catch(e){lines.push('接続確認失敗：通信または時間制限');}
+ finally{authOnlyResult.textContent=lines.join('\n');setBusy(false);}
+}
+async function runStockTrial(){
+ stockTrialResult.textContent='承認済み2商品の再更新は禁止されています。在庫同期計画・公開前準備を確認してください。';
+}
+stockTrialBtn.addEventListener('click',runStockTrial);
+authOnlyBtn.addEventListener('click',runAuthOnly);
+stockReadyBtn.addEventListener('click',runStockAndReady);
+reviews.addEventListener('click',()=>run(false,true));
+btn.addEventListener('click',()=>run(false));
+retryBtn.addEventListener('click',()=>run(true));
+keyInput.addEventListener('keydown',e=>{if(e.key==='Enter'){e.preventDefault();run();}});
+</script>
+</main></body></html>
