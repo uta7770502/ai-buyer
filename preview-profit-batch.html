@@ -293,7 +293,7 @@ async function run(onlyPending=false,reviewOnly=false){
     const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
     const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
     const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認',savedMethodLabel(x.savedMethodComparison)].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
-    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1)td.className=cls;if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1){td.className=cls;appendSaleChecks(td,x);}if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
   }catch(e){
@@ -369,6 +369,35 @@ function marketDeliveryLines(coverage){
   '販売中の市場で配送料の設定がない国：'+(coverage.activeWithoutConfiguredRate.join('、')||'なし'),
   '配送料の設定があり、有効な販売市場に含まれない国・地域：'+(coverage.configuredRateOutsideActiveMarket.join('、')||'なし')
  ];
+}
+function saleConfirmationItems(row){
+ const checks=[];
+ if(row.supplierQuoteVerified!==true)checks.push('選択したCJ仕様の仕入価格を再取得');
+ const costsReady=row.supplierQuoteVerified===true&&row.cjFreightVerified===true&&row.assumptionsReady===true;
+ if(!costsReady)checks.push('送料・決済手数料・広告費・返品引当をそろえて利益を再試算');
+ else if(row.estimatedMarginTier===null)checks.push('利益率15%未満のため見送り。売価・費用を見直して再試算');
+ else if([15,20].includes(row.estimatedMarginTier)&&row.marginExceptionApproved!==true)checks.push('利益率25%未満：この商品の登録について利用者の個別承認が必要');
+ else if(![15,20,25].includes(row.estimatedMarginTier))checks.push('利益区分を再確認');
+ if(row.cjStockVerified!==true)checks.push('CJの倉庫在庫と工場在庫を再取得');
+ else if(row.stockCandidateEligible!==true)checks.push('取扱条件を満たす在庫を確認');
+ else if(row.requiresFactoryReplenishment===true&&row.factoryLeadTimeVerified!==true)checks.push('工場からの補充・発送日数を確認（3〜7営業日は店舗の目安）');
+ if(row.cjFreightVerified!==true)checks.push('日本向けの配送便と送料を取得');
+ // This audit does not verify tracking or checkout surcharges. Do not infer
+ // either from a lane name, an API quote, or a stored preliminary review.
+ checks.push('利用する配送便の日本向け追跡可否を確認');
+ checks.push('配送先住所で追加料金を確認し、その配送便で利益を再計算');
+ if(!Array.isArray(row.reviewHolds))checks.push('商品安全性・商品説明の審査結果を取得');
+ else for(const hold of row.reviewHolds)if(typeof hold==='string'&&hold.trim())checks.push('商品審査：'+hold.trim());
+ return [...new Set(checks)];
+}
+function appendSaleChecks(td,row){
+ const details=document.createElement('details');details.className='muted';
+ const summary=document.createElement('summary');summary.textContent='販売確定までの確認事項';details.appendChild(summary);
+ const list=document.createElement('ul');
+ for(const text of saleConfirmationItems(row)){const item=document.createElement('li');item.textContent=text;list.appendChild(item);}
+ details.appendChild(list);
+ const note=document.createElement('p');note.textContent='利益基準の合格は販売許可ではありません。公開前の総合監査と最終承認は別途必要です。';details.appendChild(note);
+ td.appendChild(details);
 }
 function appendFreightComparisons(td,row){
  if(!Array.isArray(row.freightComparisons)||!row.freightComparisons.length)return;
