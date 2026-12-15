@@ -199,3 +199,17 @@ test('duplicate CJ variant IDs block both otherwise-ready drafts',async t=>{
   assert.ok(result.body.products.every(p=>p.reasons.includes('CJバリエーションIDが他の商品と重複しています')));
  }
 });
+
+test('review diagnostics distinguish variant, sale, Japan freight, transit and dispatch holds',()=>{
+ const src=readFileSync(new URL('../lib/routes/prelaunch-product-audit.js',import.meta.url),'utf8');
+ const check=Function(src.slice(src.indexOf('const jp='),src.indexOf('export default'))+';return candidateIssues')();
+ const sku='2608251152131634500',supplierSku='CJMY200580807GT',option='Set';
+ const quote={supplierSku,option,candidateVid:sku,origin:'CN',destination:'JP',quantity:1,shippingUsd:6.69,method:'CJPacket Ordinary',transitEstimate:'4-5'};
+ const profit={vid:sku,saleJpy:3800,stockAndDispatchOnHold:true};
+ const run=(q={},p={},copy='発送後4〜5日が目安です')=>check({candidate_supplier_sku:supplierSku,adps_candidate_review:JSON.stringify({supplierSku,option,latestVariantAudit:{...quote,...q},latestProfitAudit:{...profit,...p},trackingConfirmed:false})},{sku,price:'3800'},copy);
+ assert.deepEqual(run(),['日本向けの配送追跡が未確認です','追加料金の有無が未確認です','工場からの補充日数と発送可否が未確認です']);
+ for(const change of [{candidateVid:Number(sku)},{option:'Blue'},{supplierSku:'other'},{destination:'US'},{quantity:2},{shippingUsd:null},{transitEstimate:'5-4'}])assert.equal(run(change).length,4);
+ assert.equal(run({},{saleJpy:3900,vid:'other'}).length,5);
+ assert.equal(run({},{},'発送後4〜7日が目安です').length,4);
+ assert.deepEqual(check({adps_candidate_review:'{'},{},''),['CJの審査記録を読み取れません']);
+});
