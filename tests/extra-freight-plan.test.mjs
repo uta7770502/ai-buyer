@@ -37,5 +37,5 @@ test('per-item controls handle Japanese numerals and clear stale estimates',()=>
  assert.match(result.textContent,/¥550.*商品別の承認.*¥2800/);
  field.value='-1';field.input();assert.doesNotMatch(result.textContent,/¥/);
  field.value='';field.input();assert.equal(result.textContent,'');
- assert.match(html,/if\(i===6\)appendExtraFreight\(td,x\)/);
+ assert.match(html,/if\(i===6\)\s*\{?\s*appendExtraFreight\(td,x\)/);
 });
