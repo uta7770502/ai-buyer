@@ -21,7 +21,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 <div class="bar" style="margin-top:14px"><i id="bar"></i></div>
 <div id="status" class="muted" style="margin-top:8px">開始前</div>
 </div>
-<div class="card"><label for="batchAdminKey"><b>管理者キー</b></label><input id="batchAdminKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="管理者キーを入力"><div id="authStatus" class="muted" role="status" aria-live="polite">この画面で認証できます。キーは監査時の認証にのみ使用します。</div><button class="secondary" type="button" id="clearKey">キーを消去</button><button type="button" id="run" style="margin-top:12px">現在の下書き商品を順番に監査</button><button class="secondary" type="button" id="reviews">審査中の商品だけ照合（東京への送料・在庫）</button><div id="reviewResults" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></div><button class="secondary" type="button" id="retry" hidden>未確認商品だけ再監査</button><div id="scopeStatus" class="muted" role="status" style="margin-top:8px"></div></div>
+<div class="card"><label for="batchAdminKey"><b>管理者キー</b></label><input id="batchAdminKey" type="password" autocomplete="off" autocapitalize="none" spellcheck="false" placeholder="管理者キーを入力" aria-describedby="inputBusyStatus"><div id="inputBusyStatus" class="muted" role="status"></div><div id="authStatus" class="muted" role="status" aria-live="polite">この画面で認証できます。キーは監査時の認証にのみ使用します。</div><button class="secondary" type="button" id="clearKey">キーを消去</button><button type="button" id="run" style="margin-top:12px">現在の下書き商品を順番に監査</button><button class="secondary" type="button" id="reviews">審査中の商品だけ照合（東京への送料・在庫）</button><div id="reviewResults" role="status" style="white-space:pre-line;overflow-wrap:anywhere"></div><button class="secondary" type="button" id="retry" hidden>未確認商品だけ再監査</button><div id="scopeStatus" class="muted" role="status" style="margin-top:8px"></div></div>
 <div class="card"><div id="summary" class="muted">結果集計：未実行</div><div id="decision" class="muted" style="margin-top:8px;white-space:pre-line"></div></div>
 <details class="card" id="deliveryReport" hidden>
 <summary>送料・配送日数・利益の一覧</summary>
@@ -43,6 +43,7 @@ input[type=password]{box-sizing:border-box;width:100%;border:1px solid #cbd5e1;b
 const sleep=ms=>new Promise(r=>setTimeout(r,ms));
 const tbody=document.getElementById('rows'),statusEl=document.getElementById('status'),bar=document.getElementById('bar'),btn=document.getElementById('run');
 const keyInput=document.getElementById('batchAdminKey'),authStatus=document.getElementById('authStatus'),clearKey=document.getElementById('clearKey');
+const inputBusyStatus=document.getElementById('inputBusyStatus');
 const retryBtn=document.getElementById('retry'),scopeStatus=document.getElementById('scopeStatus');
 let retryVids=[];
 const requested=new URLSearchParams(location.search).get('vids');
@@ -56,7 +57,7 @@ const authOnlyBtn=document.getElementById('authOnly'),authOnlyResult=document.ge
 const stockTrialBtn=document.getElementById('stockTrial'),stockTrialResult=document.getElementById('stockTrialResult');
 let trialAttempted=false;
 const reviews=document.getElementById('reviews'),reviewResults=document.getElementById('reviewResults');
-function setBusy(busy){reviews.disabled=busy;stockTrialBtn.disabled=busy||trialAttempted;btn.disabled=busy;retryBtn.disabled=busy;stockReadyBtn.disabled=busy;authOnlyBtn.disabled=busy;keyInput.disabled=busy;clearKey.disabled=busy;}
+function setBusy(busy){reviews.disabled=busy;stockTrialBtn.disabled=busy||trialAttempted;btn.disabled=busy;retryBtn.disabled=busy;stockReadyBtn.disabled=busy;authOnlyBtn.disabled=busy;keyInput.disabled=busy;clearKey.disabled=busy;inputBusyStatus.textContent=busy?'確認処理中は管理者キーの入力を一時停止しています。終了後に入力できます。':'';}
 function yen(v){return v!==null&&v!==undefined&&v!==''&&Number.isFinite(Number(v))?'¥'+Math.round(Number(v)).toLocaleString():'—'}
 const report=document.getElementById('deliveryReport'),reportText=document.getElementById('deliveryText'),reportStatus=document.getElementById('deliveryStatus');
 function resetDeliveryReport(){
@@ -211,6 +212,7 @@ async function run(onlyPending=false,reviewOnly=false){
  if(btn.disabled)return;
  const key=keyInput.value.trim();
  if(!key){authStatus.textContent='管理者キーを入力してください。';keyInput.focus();return}
+ try{
  authStatus.textContent='管理者認証を確認中…';
  reviewResults.textContent='';
  setBusy(true);inquiryCard.hidden=true;inquiry.value='';copyStatus.textContent='';const successfulRows=[];tbody.innerHTML='';bar.style.width='0%';let completed=0,pass=0,exception20=0,exception15=0,excluded=0,unknown=0,stockHold=0;
@@ -359,6 +361,10 @@ async function run(onlyPending=false,reviewOnly=false){
  retryBtn.hidden=retryVids.length===0;
  retryBtn.textContent='未確認 '+retryVids.length+' 商品だけ再監査';
  setBusy(false);
+ }catch{
+  statusEl.textContent='監査を中断しました。表示済みの結果は部分結果です。再実行できます。';
+  document.getElementById('summary').textContent='監査未完了：全商品の判定は確定していません。';
+ }finally{setBusy(false);}
 }
 function marketDeliveryLines(coverage){
  const validCodes=list=>Array.isArray(list)&&list.every(code=>typeof code==='string'&&/^[A-Z]{2}$/.test(code));
