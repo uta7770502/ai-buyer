@@ -422,9 +422,21 @@ function appendFreightComparisons(td,row){
  for(const item of row.freightComparisons){
   const line=document.createElement('p');
   line.textContent=item.method+' ／ 送料 '+yen(item.shippingJpy)+' ／ 利益 '+item.marginPercent+'% ／ 25%最低売価 '+yen(item.minimumSale25Jpy)+' ／ '+(item.tier==='standard'?'利益基準内':item.tier==='approval-required'?'個別承認が必要':'15%未満・見送り')+' ／ 輸送目安 '+(item.transitEstimate||'未確認');
+  line.textContent+=' ／ '+freightPolicyNote(item.method);
   details.appendChild(line);
  }
+ const policy=document.createElement('p'),link=document.createElement('a');
+ link.href='https://cjdropshipping.com/dispute-policy.html';link.target='_blank';link.rel='noopener noreferrer';
+ link.textContent='CJの返金・再送・返品規約（2026年12月21日確認）';
+ policy.appendChild(link);details.appendChild(policy);
  td.appendChild(details);
+}
+function freightPolicyNote(method){
+ const name=typeof method==='string'?method.trim().replace(/\s+/g,' ').toLowerCase():'';
+ const limited=['postnl','electric postnl','cjpacket eub','cjpacket postal route','cjpacket postal','cjpacket railway economy','cjpacket eub special line'];
+ if(limited.includes(name))return '一部の国・地域で追跡不可・紛争受付対象外となる配送便。日本の配送先への適用は未確認です';
+ if(name==='cjpacket liquid line')return '遅延の紛争対応はCJ倉庫出荷から100日経過後。配達日数の保証ではありません';
+ return '日本向けの追跡・補償条件は未確認です（制限便リストにないことは補償の保証ではありません）';
 }
 function chinaStockReview(rows){
  const notes=[];
