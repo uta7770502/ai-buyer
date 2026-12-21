@@ -295,7 +295,7 @@ async function run(onlyPending=false,reviewOnly=false){
     const ceilings=x.priceGuidance?.maximumSupplierCostByMargin;
     const costLimits=[30,25,20].map(t=>ceilings?.[t]===0?'成立不可':yen(ceilings?.[t])).join(' / ');
     const values=[x.title||vid,label,stockLabel,String(x.cjStockQuantity??'—')+' / '+String(x.factoryStockQuantity??'—'),yen(x.salePriceJpy),yen(x.productCostJpy),[yen(x.cjFreightJpy),x.cjShippingOption?.method,x.cjShippingOption?.transitEstimate||'輸送目安未確認',savedMethodLabel(x.savedMethodComparison)].filter(Boolean).join(' / '),Number.isFinite(x.finalMarginPercent)?x.finalMarginPercent+'%':'—',salesTargetLabel(x),yen(p['30'])+' / '+yen(p['25'])+' / '+yen(p['20']),costLimits];
-    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1){td.className=cls;appendSaleChecks(td,x);}if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
+    for(let i=0;i<values.length;i++){const td=document.createElement('td');td.textContent=values[i];if(i===1){td.className=cls;appendSaleChecks(td,x);}if(i===6){appendExtraFreight(td,x);appendFreightComparisons(td,x);appendQuoteContext(td,j);}if(i===2)td.className=stockOk?'pass':'hold';if(i===0){const sku=document.createElement('code');sku.textContent=vid;td.appendChild(document.createElement('br'));td.appendChild(sku);appendSupplierVariant(td,x,vid);}tr.appendChild(td);}
    }
    tbody.appendChild(tr);
   }catch(e){
@@ -404,6 +404,15 @@ function appendSaleChecks(td,row){
  details.appendChild(list);
  const note=document.createElement('p');note.textContent='利益基準の合格は販売許可ではありません。公開前の総合監査と最終承認は別途必要です。';details.appendChild(note);
  td.appendChild(details);
+}
+function appendQuoteContext(cell,audit){
+ const note=document.createElement('p');note.className='muted';
+ const checked=typeof audit?.checkedAt==='string'&&Number.isFinite(Date.parse(audit.checkedAt))
+  ?new Date(audit.checkedAt).toLocaleString('ja-JP',{timeZone:'Asia/Tokyo',hour12:false})+'（日本時間）':'取得日時未確認';
+ const rate=audit?.fx?.verified===true&&Number.isFinite(audit.fx.usdJpyRate)&&audit.fx.usdJpyRate>0
+  ?'1 USD = '+audit.fx.usdJpyRate+'円':'為替未確認';
+ note.textContent='CJ API参考見積もり・'+checked+' / '+rate+'。CJ画面や注文時の送料と異なる場合は、差額を含めて再確認してください。追跡・追加料金・配送確約は未確認です。';
+ cell.appendChild(note);
 }
 function appendFreightComparisons(td,row){
  if(!Array.isArray(row.freightComparisons)||!row.freightComparisons.length)return;
