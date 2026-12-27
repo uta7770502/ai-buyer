@@ -213,3 +213,21 @@ test('review diagnostics distinguish variant, sale, Japan freight, transit and d
  assert.equal(run({},{},'発送後4〜7日が目安です').length,4);
  assert.deepEqual(check({adps_candidate_review:'{'},{},''),['CJの審査記録を読み取れません']);
 });
+
+test('missing dispatch confirmation remains on hold even after review tag removal',()=>{
+ const src=readFileSync(new URL('../lib/routes/prelaunch-product-audit.js',import.meta.url),'utf8');
+ const {candidateIssues,assess}=Function(src.slice(src.indexOf('const jp='),src.indexOf('export default'))+';return {candidateIssues,assess}')();
+ const sku='2608251152131634500',supplierSku='CJMY200580807GT',option='Set';
+ const record={supplierSku,option,trackingConfirmed:true,extraFeesConfirmed:true,
+  latestVariantAudit:{supplierSku,option,candidateVid:sku,origin:'CN',destination:'JP',quantity:1,shippingUsd:6.69,method:'CJPacket Ordinary',transitEstimate:'4-5'},
+  latestProfitAudit:{vid:sku,saleJpy:3800}};
+ const check=(hold)=>candidateIssues({candidate_supplier_sku:supplierSku,adps_candidate_review:JSON.stringify({...record,latestProfitAudit:{...record.latestProfitAudit,stockAndDispatchOnHold:hold}})},{sku,price:'3800'},'発送後4〜5日が目安です');
+ for(const hold of [undefined,null,true,0,'false'])assert.ok(check(hold).includes('工場からの補充日数と発送可否が未確認です'));
+ assert.deepEqual(check(false),[]);
+ const p={tags:[],variants:{nodes:[{sku,price:'3800'}]},metafields:{nodes:[{key:'candidate_supplier_sku',value:supplierSku},{key:'adps_candidate_review',value:JSON.stringify(record)}]}};
+ assert.ok(assess(p).reasons.includes('工場からの補充日数と発送可否が未確認です'));
+ p.metafields.nodes=p.metafields.nodes.slice(0,1);
+ assert.ok(assess(p).reasons.includes('CJの審査記録を読み取れません'));
+ p.tags=['販売審査中'];p.metafields.nodes=[];p.variants.nodes=[{sku:''}];
+ assert.ok(assess(p).reasons.includes('CJの審査記録を読み取れません'));
+});
