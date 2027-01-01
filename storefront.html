@@ -534,6 +534,7 @@ function readSaved(){try{const v=JSON.parse(localStorage.getItem(storageKey)||'{
 const saved=readSaved();
 let favorites=new Set(Array.isArray(saved.favorites)?saved.favorites.filter(v=>typeof v==='string').slice(0,200):[]);
 let searchMode='all';
+const searchState={all:{query:'',sort:'default'},favorites:{query:'',sort:'default'}};
 let products=previewMode?demoProducts.map(p=>({...p,currency:'JPY'})):[];
 let usingAuthoritativeProducts=false;
 let heroIndex=0,heroTimer=null;
@@ -770,7 +771,7 @@ function openProduct(id,options={}){
   activeGalleryIndex=0;
   if(options.history!==false){const u=new URL(location.href);u.searchParams.set('product',p.id);history.pushState({product:p.id},'',u)}
   document.getElementById('productModal').setAttribute('aria-labelledby','detailTitle');
-  document.getElementById('productDetail').innerHTML=`<div class="productDetail"><div class="detailImg">${productGallery(p)}</div><div class="detailInfo"><div class="kicker">${previewMode?'DESIGN PREVIEW':'ODDLY PICK'}</div><h2 id="detailTitle">${esc(p.shortTitleJa||naturalJaTitle(p.name,p.category))}</h2><div class="detailPriceRow"><div class="detailPrice">${yen(p.price)}</div><button type="button" class="detailFavorite ${favorites.has(p.id)?'isFavorite':''}" data-action="favorite" data-id="${esc(p.id)}" aria-label="${esc(p.shortTitleJa||naturalJaTitle(p.name,p.category))}をお気に入り${favorites.has(p.id)?'から削除':'に追加'}" aria-pressed="${favorites.has(p.id)}">${favorites.has(p.id)?'♥':'♡'}<span>お気に入り</span></button></div>${productAnswerBlocks(p)}<div class="simpleProductFacts"><h3>配送・返品について</h3><ul class="bullets">${productFacts(p).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><button class="buyBtn" data-action="add" data-id="${esc(p.id)}" ${!previewMode&&!p.available?'disabled':''}>${previewMode?'プレビューのカートに追加':p.available?'カートに入れる':'在庫切れ'}</button></div></div>`;
+  document.getElementById('productDetail').innerHTML=`<div class="productDetail"><div class="detailImg">${productGallery(p)}</div><div class="detailInfo"><div class="kicker">${previewMode?'DESIGN PREVIEW':'ODDLY PICK'}</div><h2 id="detailTitle">${esc(p.shortTitleJa||naturalJaTitle(p.name,p.category))}</h2><div class="detailPriceRow"><div class="detailPrice">${yen(p.price)}</div><button type="button" class="detailFavorite ${favorites.has(p.id)?'isFavorite':''}" data-action="favorite" data-id="${esc(p.id)}" aria-label="${esc(p.shortTitleJa||naturalJaTitle(p.name,p.category))}をお気に入り${favorites.has(p.id)?'から削除':'に追加'}" aria-pressed="${favorites.has(p.id)}">${favorites.has(p.id)?'♥':'♡'}<span>お気に入り</span></button></div>${productAnswerBlocks(p)}<div class="simpleProductFacts"><h3>配送・返品について</h3><p><strong>海外発送について</strong><br>海外の提携倉庫から、ご入金確認後、通常3〜7営業日以内に発送します。お届けまでには、発送後の輸送日数が別途かかります。通関や航空便の状況により、お届けが遅れる場合があります。</p><ul class="bullets">${productFacts(p).map(x=>`<li>${esc(x)}</li>`).join('')}</ul></div><button class="buyBtn" data-action="add" data-id="${esc(p.id)}" ${!previewMode&&!p.available?'disabled':''}>${previewMode?'プレビューのカートに追加':p.available?'カートに入れる':'在庫切れ'}</button></div></div>`;
   openLayer('productModal');
 }
 function closeProduct(options={}){
@@ -841,7 +842,14 @@ function openLayer(id){
 function closeLayer(id){const el=document.getElementById(id);if(!el.classList.contains('open'))return;el.classList.remove('open');el.inert=true;el.setAttribute('aria-hidden','true');document.body.style.overflow='';unlockBackground();const previous=layerFocus.get(id);if(previous?.isConnected&&!previous.closest('[inert]'))previous.focus()}
 function openCart(){renderCart();openLayer('cartDrawer')}
 function closeCart(){closeLayer('cartDrawer')}
-function openSearch(mode='all'){searchMode=mode;document.getElementById('searchLayer').classList.toggle('favoritesMode',mode==='favorites');document.getElementById('searchInput').value='';document.getElementById('searchSort').value='default';renderSearch('');openLayer('searchLayer');if(mode!=='favorites')document.getElementById('searchInput').focus()}
+function openSearch(mode='all'){
+  const input=document.getElementById('searchInput'),sort=document.getElementById('searchSort');
+  searchState[searchMode]={query:input.value,sort:sort.value||'default'};
+  searchMode=mode==='favorites'?'favorites':'all';
+  document.getElementById('searchLayer').classList.toggle('favoritesMode',searchMode==='favorites');
+  input.value=searchState[searchMode].query;sort.value=searchState[searchMode].sort;
+  renderSearch(input.value);openLayer('searchLayer');if(searchMode!=='favorites')input.focus();
+}
 function closeSearch(){closeLayer('searchLayer')}
 function toggleFavorite(id){if(favorites.has(id))favorites.delete(id);else favorites.add(id);persist();render();if(document.getElementById('searchLayer').classList.contains('open'))renderSearch(document.getElementById('searchInput').value);const b=document.querySelector('#productDetail .detailFavorite[data-id="'+CSS.escape(String(id))+'"]');if(b){const on=favorites.has(id);b.classList.toggle('isFavorite',on);b.setAttribute('aria-pressed',String(on));b.setAttribute('aria-label',(products.find(x=>x.id===id)?.shortTitleJa||'商品')+'をお気に入り'+(on?'から削除':'に追加'));b.innerHTML=(on?'♥':'♡')+'<span>お気に入り</span>'}announce(favorites.has(id)?'お気に入りに追加しました':'お気に入りから削除しました')}
 function selectSearch(value){document.getElementById('searchInput').value=value;renderSearch(value)}
