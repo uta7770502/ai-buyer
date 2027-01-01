@@ -217,3 +217,20 @@ test('flag active express names in Japanese zones only',async()=>{
   assert.equal(coverage.japanExpressDetected===true,expected);
  }
 });
+
+
+test('Japan-only market does not require international activation for launch preparation',async()=>{
+ const base=services();
+ const page=nodes=>({pageInfo:{hasNextPage:false},nodes});
+ const {body}=await run(launchEnv,async()=>null,async(url,options={})=>{
+  const query=JSON.parse(options.body||'{}').query||'';
+  if(query.includes('ReadinessMarkets'))return {ok:true,json:async()=>({data:{markets:page([{name:'Japan',status:'ACTIVE',type:'REGION',conditions:{regionsCondition:{applicationLevel:'SPECIFIED',regions:page([{__typename:'MarketRegionCountry',code:'JP'}])}}}])}})};
+  return base(url,options);
+ });
+ assert.equal(body.shopifyMarketsAudit.countryCoverageVerified,true);
+ assert.equal(body.shopifyMarketsAudit.internationalActive,false);
+ assert.ok(!body.remainingLiveVerification.includes('海外販売市場が未有効化'));
+ assert.ok(body.remainingLiveVerification.includes('Shopify配送設定の実環境確認'));
+ assert.equal(body.readyForLive,false);
+ assert.equal(body.prelaunchReady,false);
+});
